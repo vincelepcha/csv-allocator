@@ -1,0 +1,2022 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>csv Allocator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Public+Sans:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<style>
+  :root{
+    --bg:#f3efe6; --bg-2:#ebe5d6; --surface:#fbf8f1; --surface-2:#f7f3e8;
+    --ink:#1a1813; --ink-2:#3d362c; --ink-3:#6b6358;
+    --line:#d8d0bf; --line-2:#c6bca7;
+    --accent:#0f4f3f; --accent-2:#0a3a2d; --accent-soft:#dfeae3;
+    --warning:#8a3a1a; --warning-soft:#f5e6dc; --warning-bg:#fbeee3;
+    --danger:#7a1f1f;
+    --serif:'Fraunces', Georgia, serif;
+    --sans:'Public Sans', system-ui, sans-serif;
+    --mono:'JetBrains Mono', monospace;
+    --shadow-sm: 0 1px 2px rgba(26,24,19,.04), 0 1px 1px rgba(26,24,19,.03);
+    --shadow-md: 0 4px 12px rgba(26,24,19,.06), 0 2px 4px rgba(26,24,19,.04);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%}
+  html,body{overflow-x:hidden;max-width:100%}
+  body{
+    font-family:var(--sans);background:var(--bg);color:var(--ink);
+    font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(15,79,63,.04) 0, transparent 40%),
+      radial-gradient(circle at 92% 88%, rgba(122,31,31,.03) 0, transparent 35%);
+  }
+  header{border-bottom:1px solid var(--line);background:var(--surface);position:sticky;top:0;z-index:50;backdrop-filter:blur(6px)}
+  .header-inner{max-width:1320px;margin:0 auto;padding:18px 32px;display:flex;align-items:center;justify-content:space-between;gap:32px}
+  .brand{display:flex;align-items:baseline;gap:14px}
+  .brand-mark{font-family:var(--serif);font-weight:600;font-size:24px;letter-spacing:.02em;font-variant:small-caps}
+  .brand-mark::first-letter{color:var(--accent)}
+  .brand-sub{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-3);font-weight:500;border-left:1px solid var(--line-2);padding-left:14px;display:flex;align-items:baseline;gap:6px}
+  .stepper{display:flex;align-items:center;gap:8px}
+  .step{display:flex;align-items:center;gap:10px;padding:6px 14px;border-radius:999px;font-size:12px;color:var(--ink-3);transition:all .25s}
+  .step .num{font-family:var(--mono);font-size:11px;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--bg-2);color:var(--ink-3);border:1px solid var(--line-2)}
+  .step.active{color:var(--ink)}
+  .step.active .num{background:var(--accent);color:var(--surface);border-color:var(--accent)}
+  .step.done .num{background:var(--ink);color:var(--surface);border-color:var(--ink)}
+  .step.done{color:var(--ink-2)}
+  .step-sep{width:24px;height:1px;background:var(--line-2)}
+
+  main{max-width:1320px;margin:0 auto;padding:40px 32px 80px}
+  .step-panel{display:none;animation:fade .4s ease-out}
+  .step-panel.active{display:block}
+  @keyframes fade{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+  /* STEP 1 */
+  .upload-hero{text-align:center;max-width:680px;margin:48px auto 36px}
+  .upload-eyebrow{font-size:11px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);font-weight:600;margin-bottom:20px}
+  .upload-title{font-family:var(--serif);font-weight:500;font-size:48px;letter-spacing:-.03em;line-height:1.05;color:var(--ink)}
+  .upload-title em{font-style:italic;color:var(--accent);font-weight:500}
+  .upload-lede{color:var(--ink-2);font-size:16px;margin-top:18px;max-width:540px;margin-left:auto;margin-right:auto}
+  .drop-zone{max-width:680px;margin:0 auto;border:2px dashed var(--line-2);border-radius:8px;background:var(--surface);padding:56px 32px;text-align:center;transition:all .2s;cursor:pointer;position:relative;overflow:hidden;user-select:none;outline:none}
+  .drop-zone:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(15,79,63,.2)}
+  .partner-csv-zone:focus-visible{border-color:var(--accent);box-shadow:0 0 0 3px rgba(15,79,63,.2)}
+  .drop-zone::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(45deg,transparent 0,transparent 14px,rgba(15,79,63,.015) 14px,rgba(15,79,63,.015) 15px);pointer-events:none}
+  .drop-zone:hover,.drop-zone.dragover{border-color:var(--accent);background:var(--accent-soft);transform:translateY(-1px);box-shadow:var(--shadow-md)}
+  .drop-icon{font-family:var(--serif);font-size:42px;color:var(--accent);margin-bottom:8px;font-style:italic}
+  .drop-title{font-size:16px;font-weight:600;color:var(--ink);margin-bottom:6px}
+  .drop-sub{color:var(--ink-3);font-size:13px}
+  .drop-sub strong{color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+  .upload-meta{margin-top:28px;display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden;max-width:680px;margin-left:auto;margin-right:auto}
+  .upload-meta-item{background:var(--surface);padding:14px 18px}
+  .upload-meta-label{font-size:10px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+  .upload-meta-val{font-family:var(--mono);font-size:13px;color:var(--ink);margin-top:4px}
+  .parse-status{max-width:680px;margin:24px auto 0;padding:16px 20px;border-radius:6px;font-size:13px;display:none}
+  .parse-status.show{display:block}
+  .parse-status.loading{background:var(--surface-2);border:1px solid var(--line)}
+  .parse-status.ok{background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent-2)}
+  .parse-status.err{background:#f3e5e0;border:1px solid var(--danger);color:var(--danger)}
+
+  /* STEP 2 */
+  .step2-layout{display:grid;grid-template-columns:400px 1fr;gap:32px;align-items:start}
+  .filters{background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;box-shadow:var(--shadow-sm);position:sticky;top:88px;max-height:calc(100vh - 110px);overflow-y:auto}
+  .filters-header{padding:18px 22px;border-bottom:1px solid var(--line);background:var(--surface-2);display:flex;align-items:center;justify-content:space-between}
+  .filters-title{font-family:var(--serif);font-size:18px;font-weight:600;letter-spacing:-.01em}
+  .reset-btn{background:none;border:none;color:var(--accent);font-family:var(--sans);font-size:12px;cursor:pointer;text-decoration:underline;text-underline-offset:2px;padding:4px 8px}
+  .reset-btn:hover{color:var(--accent-2)}
+
+  .filter-group{border-bottom:1px solid var(--line)}
+  .filter-group:last-child{border-bottom:none}
+  .filter-head{width:100%;padding:14px 22px;display:flex;align-items:center;gap:8px;background:none;border:none;cursor:pointer;font-family:var(--sans);font-size:13px;font-weight:600;color:var(--ink);text-align:left}
+  .filter-head:hover{background:var(--surface-2)}
+  .filter-title-text{flex:1}
+  .badge{font-family:var(--mono);font-size:10px;background:var(--ink);color:var(--surface);padding:2px 7px;border-radius:999px;font-weight:500;white-space:nowrap;max-width:200px;overflow:hidden;text-overflow:ellipsis}
+  .badge.empty{background:var(--bg-2);color:var(--ink-3)}
+  .badge.upload{background:var(--accent);color:var(--surface)}
+  .clear-btn{background:none;border:none;cursor:pointer;width:20px;height:20px;border-radius:50%;color:var(--ink-3);font-size:14px;line-height:1;display:flex;align-items:center;justify-content:center;transition:all .15s;flex-shrink:0;opacity:0;pointer-events:none}
+  .filter-group.has-selection .clear-btn{opacity:1;pointer-events:auto}
+  .clear-btn:hover{background:var(--danger);color:var(--surface)}
+  .chev{color:var(--ink-3);font-size:10px;transition:transform .2s;flex-shrink:0}
+  .filter-group.open .chev{transform:rotate(180deg)}
+  .filter-body{display:none;padding:4px 22px 18px}
+  .filter-group.open .filter-body{display:block}
+
+  .checkbox-list{display:flex;flex-direction:column;gap:6px;max-height:240px;overflow-y:auto;padding:4px 0}
+  .checkbox{display:flex;align-items:center;gap:10px;cursor:pointer;padding:5px 6px;border-radius:3px;font-size:12.5px;color:var(--ink-2)}
+  .checkbox:hover{background:var(--surface-2)}
+  .checkbox input{appearance:none;width:14px;height:14px;border:1px solid var(--line-2);background:var(--surface);border-radius:2px;cursor:pointer;display:grid;place-items:center;flex-shrink:0}
+  .checkbox input:checked{background:var(--accent);border-color:var(--accent)}
+  .checkbox input:checked::after{content:'';width:7px;height:4px;border:1.5px solid var(--surface);border-top:none;border-right:none;transform:translateY(-1px) rotate(-45deg)}
+  .checkbox.muted{color:var(--ink-3);font-style:italic}
+  .checkbox .count{margin-left:auto;font-family:var(--mono);font-size:10px;color:var(--ink-3)}
+  .filter-search{width:100%;padding:8px 10px;border:1px solid var(--line-2);border-radius:3px;background:var(--surface);font-family:var(--sans);font-size:12px;color:var(--ink);margin-bottom:8px}
+  .filter-search:focus{outline:none;border-color:var(--accent)}
+  .filter-sub-actions{display:flex;gap:6px;margin-bottom:8px}
+  .mini-btn{background:none;border:1px solid var(--line-2);padding:3px 8px;font-size:11px;border-radius:3px;cursor:pointer;color:var(--ink-2);font-family:var(--sans)}
+  .mini-btn:hover{background:var(--surface-2);border-color:var(--ink-3)}
+  .range-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+  .range-field label{display:block;font-size:10px;color:var(--ink-3);letter-spacing:.1em;text-transform:uppercase;margin-bottom:4px;font-weight:600}
+  .range-field input{width:100%;padding:7px 9px;border:1px solid var(--line-2);border-radius:3px;font-family:var(--mono);font-size:12px;background:var(--surface);color:var(--ink)}
+  .range-field input:focus{outline:none;border-color:var(--accent)}
+  .range-hint{font-size:11px;color:var(--ink-3);margin-top:8px;font-style:italic}
+  .toggle-row{display:flex;align-items:center;justify-content:space-between;padding:4px 0}
+  .toggle-label{font-size:12.5px;color:var(--ink-2)}
+  .toggle{position:relative;width:36px;height:20px;background:var(--line-2);border-radius:999px;cursor:pointer;transition:background .2s}
+  .toggle.on{background:var(--accent)}
+  .toggle::after{content:'';position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--surface);transition:transform .2s;box-shadow:0 1px 2px rgba(0,0,0,.15)}
+  .toggle.on::after{transform:translateX(16px)}
+  .section-label{font-size:11px;color:var(--ink-3);font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin:14px 0 6px}
+  .section-label:first-child{margin-top:0}
+  /* v5 — select/deselect all row for categorical filters */
+  .filter-bulk-row{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 8px;padding:6px 8px;background:var(--surface-2);border-radius:3px;border:1px solid var(--line)}
+  .filter-bulk-row .label{font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+  .filter-bulk-row .bulk-actions{display:flex;gap:5px}
+  .filter-bulk-row .bulk-btn{background:var(--surface);border:1px solid var(--line-2);padding:3px 9px;font-size:10.5px;border-radius:2px;cursor:pointer;color:var(--ink-2);font-family:var(--sans);font-weight:500;line-height:1.3}
+  .filter-bulk-row .bulk-btn:hover{background:var(--accent);color:var(--surface);border-color:var(--accent)}
+
+  /* Partner CSV upload (NEW) */
+  .partner-csv-zone{display:block;border:1.5px dashed var(--line-2);border-radius:5px;padding:18px 14px;text-align:center;cursor:pointer;background:var(--surface-2);transition:all .2s;margin-bottom:12px}
+  .partner-csv-zone:hover,.partner-csv-zone.dragover{border-color:var(--accent);background:var(--accent-soft)}
+  .partner-csv-zone .icon{font-family:var(--serif);font-size:22px;color:var(--accent);font-style:italic;margin-bottom:2px;line-height:1}
+  .partner-csv-zone .title{font-size:12.5px;font-weight:600;color:var(--ink)}
+  .partner-csv-zone .sub{font-size:10.5px;color:var(--ink-3);margin-top:3px;line-height:1.4}
+  .csv-upload-result{padding:10px 12px;border-radius:4px;font-size:12px;margin-bottom:14px;display:none}
+  .csv-upload-result.show{display:block}
+  .csv-upload-result.ok{background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent-2)}
+  .csv-upload-result.warn{background:var(--warning-bg);border:1px solid var(--warning);color:var(--warning)}
+  .csv-upload-result.err{background:#f3e5e0;border:1px solid var(--danger);color:var(--danger)}
+  .csv-upload-result .csv-row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .csv-upload-result .num{font-family:var(--mono);font-weight:600}
+  .csv-clear-link{font-size:10px;color:var(--ink-3);cursor:pointer;text-decoration:underline;background:none;border:none;padding:0;margin-top:4px;font-family:var(--sans)}
+  .csv-clear-link:hover{color:var(--danger)}
+  .csv-unmatched-tog{font-size:11px;cursor:pointer;text-decoration:underline;text-underline-offset:2px;margin-top:6px;display:inline-block;background:none;border:none;padding:0;color:inherit;font-family:var(--sans)}
+  .csv-unmatched-list{max-height:120px;overflow-y:auto;font-family:var(--mono);font-size:11px;color:var(--ink-2);background:var(--surface);border:1px solid var(--line);padding:8px 10px;border-radius:3px;margin-top:6px;display:none}
+  .csv-unmatched-list.show{display:block}
+  .partner-help{font-size:11px;color:var(--ink-3);font-style:italic;margin:4px 0 8px;padding:6px 8px;background:var(--surface-2);border-left:2px solid var(--accent);border-radius:0 3px 3px 0}
+
+  /* Preview */
+  .preview{display:flex;flex-direction:column;gap:20px}
+  .preview-header{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:22px 28px;box-shadow:var(--shadow-sm);display:grid;grid-template-columns:1fr auto;gap:28px;align-items:center}
+  .count-eyebrow{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--ink-3);font-weight:600;margin-bottom:6px}
+  .count-big{font-family:var(--serif);font-size:52px;font-weight:500;color:var(--ink);letter-spacing:-.04em;line-height:.95;font-variant-numeric:tabular-nums}
+  .count-big em{font-style:italic;color:var(--accent)}
+  .count-of{color:var(--ink-3);font-family:var(--mono);font-size:11.5px;margin-top:6px}
+  .count-actions{display:flex;flex-direction:column;gap:8px}
+  .btn-primary{background:var(--ink);color:var(--surface);border:none;padding:14px 24px;font-family:var(--sans);font-size:13px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;border-radius:3px;transition:all .15s;display:flex;align-items:center;justify-content:center;gap:10px;box-shadow:var(--shadow-sm)}
+  .btn-primary:hover{background:var(--accent);transform:translateY(-1px);box-shadow:var(--shadow-md)}
+  .btn-primary:disabled{background:var(--line-2);color:var(--ink-3);cursor:not-allowed;transform:none}
+  .btn-ghost{background:none;color:var(--ink-2);border:1px solid var(--line-2);padding:10px 18px;font-family:var(--sans);font-size:12px;cursor:pointer;border-radius:3px;font-weight:500;display:flex;align-items:center;justify-content:center;gap:6px}
+  .btn-ghost:hover{background:var(--surface-2);border-color:var(--ink-3)}
+  .preview-table-wrap{background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;box-shadow:var(--shadow-sm)}
+  .preview-table-head{padding:18px 24px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;background:var(--surface-2)}
+  .preview-table-title{font-family:var(--serif);font-size:16px;font-weight:600}
+  .preview-table-meta{font-size:11px;color:var(--ink-3);font-family:var(--mono)}
+  .preview-table{overflow-x:auto;max-height:480px}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  th{background:var(--surface-2);text-align:left;padding:10px 14px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:600;color:var(--ink-3);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1;white-space:nowrap}
+  td{padding:9px 14px;border-bottom:1px solid var(--line);color:var(--ink-2);font-family:var(--mono);white-space:nowrap;font-size:11.5px}
+  td.cid{color:var(--ink);font-weight:500;max-width:140px;overflow:hidden;text-overflow:ellipsis}
+  tbody tr:hover td{background:var(--surface-2)}
+
+  /* STEP 3 */
+  .alloc-layout{display:flex;flex-direction:column;gap:20px}
+  .alloc-config{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:22px 26px;box-shadow:var(--shadow-sm);display:grid;grid-template-columns:1fr auto;gap:24px;align-items:end}
+  .alloc-config-main{display:flex;flex-direction:column;gap:14px;min-width:0}
+  .alloc-eyebrow{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);font-weight:600}
+  .alloc-title{font-family:var(--serif);font-size:28px;font-weight:500;letter-spacing:-.025em;color:var(--ink);line-height:1.1}
+  .alloc-title em{font-style:italic;color:var(--accent)}
+  .alloc-controls{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap}
+  .ctrl-field{display:flex;flex-direction:column;gap:5px}
+  .ctrl-field label{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+  .ctrl-field input,.ctrl-field select{padding:9px 12px;border:1px solid var(--line-2);border-radius:3px;font-family:var(--mono);font-size:13px;background:var(--surface);color:var(--ink);min-width:90px}
+  .ctrl-field select{font-family:var(--sans);min-width:200px}
+  .ctrl-field input:focus,.ctrl-field select:focus{outline:none;border-color:var(--accent)}
+  .blanket-btn{padding:9px 16px;background:var(--ink);color:var(--surface);border:none;border-radius:3px;cursor:pointer;font-family:var(--sans);font-size:11px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;height:36px}
+  .blanket-btn:hover{background:var(--accent)}
+
+  .alloc-summary{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden;box-shadow:var(--shadow-sm)}
+  .summary-stat{background:var(--surface);padding:14px 18px;min-width:0}
+  .summary-stat .lbl{font-size:9px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .summary-stat .val{font-family:var(--serif);font-size:26px;font-weight:500;color:var(--ink);letter-spacing:-.02em;line-height:1.1;margin-top:6px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .summary-stat.short .val{color:var(--warning)}
+  .summary-stat.full .val{color:var(--accent)}
+
+  .alloc-banner{background:var(--warning-bg);border:1px solid var(--warning);color:var(--warning);padding:14px 18px;border-radius:6px;display:none;align-items:center;justify-content:space-between;gap:16px;box-shadow:var(--shadow-sm);flex-wrap:wrap}
+  .alloc-banner.show{display:flex}
+  .alloc-banner .msg{font-size:13px;line-height:1.5;flex:1;min-width:280px}
+  .alloc-banner .msg strong{font-weight:700}
+  .alloc-banner-actions{display:flex;gap:8px;flex-shrink:0;flex-wrap:wrap}
+  .banner-btn{background:var(--warning);color:var(--surface);border:none;padding:8px 12px;font-size:10.5px;font-weight:600;letter-spacing:.05em;text-transform:uppercase;cursor:pointer;border-radius:3px;font-family:var(--sans);white-space:nowrap}
+  .banner-btn:hover{background:#6f2e15}
+  .banner-btn.outline{background:transparent;color:var(--warning);border:1px solid var(--warning)}
+  .banner-btn.outline:hover{background:var(--warning);color:var(--surface)}
+
+  .alloc-table-wrap{background:var(--surface);border:1px solid var(--line);border-radius:6px;overflow:hidden;box-shadow:var(--shadow-sm)}
+  .alloc-table-head{padding:16px 24px;background:var(--surface-2);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+  .alloc-table-title{font-family:var(--serif);font-size:16px;font-weight:600}
+  .alloc-table-meta{font-size:11px;color:var(--ink-3);font-family:var(--mono);margin-top:2px}
+  .alloc-table-actions{display:flex;gap:10px;align-items:center}
+  .alloc-table-search{padding:7px 11px;border:1px solid var(--line-2);border-radius:3px;font-size:12px;background:var(--surface);min-width:240px;font-family:var(--sans)}
+  .alloc-table-search:focus{outline:none;border-color:var(--accent)}
+  .show-short-toggle{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink-2);cursor:pointer;user-select:none}
+  .show-short-toggle input{appearance:none;width:14px;height:14px;border:1px solid var(--line-2);border-radius:2px;cursor:pointer;display:grid;place-items:center}
+  .show-short-toggle input:checked{background:var(--warning);border-color:var(--warning)}
+  .show-short-toggle input:checked::after{content:'';width:7px;height:4px;border:1.5px solid var(--surface);border-top:none;border-right:none;transform:translateY(-1px) rotate(-45deg)}
+  .alloc-table-body{max-height:520px;overflow-y:auto;overflow-x:auto}
+  .alloc-table-body table{font-size:12.5px;table-layout:auto;width:100%}
+  .alloc-table-body th{padding:9px 10px;font-weight:600;font-size:10px}
+  .alloc-table-body td{padding:8px 10px;vertical-align:middle}
+  .alloc-table-body td.partner{font-family:var(--sans);color:var(--ink);font-weight:500;max-width:200px;white-space:normal;line-height:1.3;font-size:12px}
+  .alloc-table-body td.num{text-align:right;font-variant-numeric:tabular-nums}
+  .alloc-row.short td{background:var(--warning-bg)}
+  .alloc-row.short:hover td{background:#efddc7}
+  .alloc-row.empty td{opacity:.6}
+  .n-input{width:58px;padding:5px 7px;border:1px solid var(--line-2);border-radius:3px;font-family:var(--mono);font-size:12px;background:var(--surface);text-align:right}
+  .n-input:focus{outline:none;border-color:var(--accent)}
+  .alloc-row.short .n-input{border-color:var(--warning);background:#fff}
+  .row-action-btn{background:none;border:1px solid var(--line-2);padding:3px 7px;font-size:10px;cursor:pointer;border-radius:2px;color:var(--ink-2);font-family:var(--sans);white-space:nowrap;line-height:1.3}
+  .row-action-btn:hover{background:var(--accent);color:var(--surface);border-color:var(--accent)}
+  .alloc-row.short .row-action-btn:hover{background:var(--warning);border-color:var(--warning)}
+  /* v4 — vertical stacks for status and actions so they don't push width */
+  .status-stack{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+  .action-stack{display:flex;flex-direction:column;gap:3px;align-items:stretch}
+  .status-pill{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.03em;font-family:var(--sans);white-space:nowrap}
+  .status-pill.ok{background:var(--accent-soft);color:var(--accent-2)}
+  .status-pill.short{background:var(--warning);color:var(--surface)}
+  .status-pill.empty{background:#f3e5e0;color:var(--danger)}
+
+  .output-actions{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:24px 28px;box-shadow:var(--shadow-sm);display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center}
+  .output-text .lbl{font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--ink-3);font-weight:600}
+  .output-text .val{font-family:var(--serif);font-size:32px;font-weight:500;margin-top:6px;letter-spacing:-.02em}
+  .output-text .val em{font-style:italic;color:var(--accent)}
+  .output-text .sub{font-size:12px;color:var(--ink-3);margin-top:6px;font-family:var(--mono)}
+  .output-btns{display:flex;flex-direction:column;gap:8px;min-width:280px}
+  .footer-nav{margin-top:24px;display:flex;justify-content:space-between;gap:16px}
+  .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:var(--surface);padding:12px 20px;border-radius:4px;font-size:13px;font-weight:500;box-shadow:var(--shadow-md);z-index:100;transition:transform .25s}
+  .toast.show{transform:translateX(-50%) translateY(0)}
+
+  @media (max-width:1080px){
+    .step2-layout{grid-template-columns:1fr}
+    .filters{position:static;max-height:none}
+    .alloc-summary{grid-template-columns:repeat(2,1fr)}
+    .alloc-config{grid-template-columns:1fr}
+    .output-actions{grid-template-columns:1fr}
+  }
+
+  /* v6 — Config card on step 1 */
+  .config-card{max-width:980px;margin:32px auto 0;background:var(--surface);border:1px solid var(--line);border-radius:8px;box-shadow:var(--shadow-sm);overflow:hidden}
+  .config-section{padding:28px 32px;border-bottom:1px solid var(--line)}
+  .config-section:last-child{border-bottom:none}
+  .config-heading{margin-bottom:20px}
+  .config-eyebrow{font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:var(--accent);font-weight:600;margin-bottom:10px}
+  .config-title{font-family:var(--serif);font-size:32px;font-weight:500;letter-spacing:-.025em;color:var(--ink);line-height:1.05}
+  .config-title em{font-style:italic;color:var(--accent)}
+  .config-subtitle{font-family:var(--serif);font-size:22px;font-weight:600;letter-spacing:-.015em;color:var(--ink);margin-bottom:6px}
+  .config-lede{color:var(--ink-2);font-size:13.5px;margin-top:10px;max-width:680px;line-height:1.55}
+  .config-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+  .config-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+  .config-field label{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--ink-2);font-weight:600}
+  .config-field label .req{color:var(--accent);font-weight:500;text-transform:none;letter-spacing:0;font-size:11px}
+  .config-field label .opt{color:var(--ink-3);font-weight:400;text-transform:none;letter-spacing:0;font-size:11px;font-style:italic}
+  .config-field select{padding:9px 11px;border:1px solid var(--line-2);border-radius:3px;background:var(--surface);font-family:var(--mono);font-size:12.5px;color:var(--ink);width:100%}
+  .config-field select:focus{outline:none;border-color:var(--accent)}
+  .config-hint{font-size:11.5px;color:var(--ink-3);line-height:1.4;font-style:italic}
+  .config-filters-controls{display:flex;align-items:center;gap:12px;margin-bottom:14px;flex-wrap:wrap}
+  .config-filters-table-wrap{border:1px solid var(--line);border-radius:5px;overflow:hidden;max-height:480px;overflow-y:auto;background:var(--surface)}
+  .config-filters-table{width:100%;border-collapse:collapse;font-size:13px}
+  .config-filters-table th{background:var(--surface-2);text-align:left;padding:10px 14px;font-size:10px;letter-spacing:.1em;text-transform:uppercase;font-weight:600;color:var(--ink-3);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:1}
+  .config-filters-table td{padding:9px 14px;border-bottom:1px solid var(--line);color:var(--ink-2);vertical-align:middle}
+  .config-filters-table tr:last-child td{border-bottom:none}
+  .config-filters-table tr.row-suggested td{background:rgba(15,79,63,.025)}
+  .config-filters-table tr.row-unsuitable td{opacity:.55}
+  .config-filters-table tr.row-locked td{background:rgba(15,79,63,.08)}
+  .col-name{font-family:var(--mono);font-size:12px;color:var(--ink);font-weight:500}
+  .col-profile{font-size:11px;color:var(--ink-3);font-family:var(--mono)}
+  .col-profile .pill{display:inline-block;padding:1px 6px;border-radius:2px;background:var(--bg-2);color:var(--ink-2);margin-right:4px;font-size:10px}
+  .col-profile .pill.warn{background:var(--warning-soft);color:var(--warning)}
+  .config-filters-table input[type=checkbox]{appearance:none;width:14px;height:14px;border:1px solid var(--line-2);background:var(--surface);border-radius:2px;cursor:pointer;display:grid;place-items:center;vertical-align:middle}
+  .config-filters-table input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+  .config-filters-table input[type=checkbox]:checked::after{content:'';width:7px;height:4px;border:1.5px solid var(--surface);border-top:none;border-right:none;transform:translateY(-1px) rotate(-45deg)}
+  .config-filters-table select{padding:6px 9px;border:1px solid var(--line-2);border-radius:2px;background:var(--surface);font-family:var(--sans);font-size:12px;color:var(--ink);width:100%}
+  .config-filters-table select:disabled{opacity:.5;cursor:not-allowed;background:var(--bg-2)}
+  .row-locked-badge{display:inline-block;font-size:10px;background:var(--accent);color:var(--surface);padding:2px 7px;border-radius:2px;font-weight:600;letter-spacing:.04em}
+
+  /* v6 — for the range filter inside the dynamic sidebar */
+  .range-hint{font-size:11px;color:var(--ink-3);margin-top:8px;font-style:italic}
+
+  /* v3 — Preview by site */
+  .preview-table-head{flex-wrap:wrap;gap:14px}
+  .th-sub{display:block;font-size:9px;font-weight:400;color:var(--ink-3);letter-spacing:.04em;text-transform:none;margin-top:2px;font-family:var(--sans)}
+  .match-bar{height:3px;background:var(--bg-2);border-radius:2px;overflow:hidden;margin-top:5px;width:80px;margin-left:auto}
+  .match-bar-fill{height:100%;background:var(--accent);transition:width .25s}
+  tr.preview-row-empty td{opacity:.55}
+  tr.preview-row-empty td strong{color:var(--danger)!important}
+  .preview-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+
+  /* v3 — Per-row relaxation */
+  .relax-btn{background:var(--accent-soft);border:1px solid var(--accent);color:var(--accent-2);padding:3px 8px;font-size:10px;cursor:pointer;border-radius:2px;font-family:var(--sans);font-weight:600;letter-spacing:.03em;white-space:nowrap;line-height:1.3}
+  .relax-btn:hover{background:var(--accent);color:var(--surface)}
+  .relax-btn.active{background:var(--accent);color:var(--surface)}
+  .relax-applied-chip{display:inline-flex;align-items:center;gap:4px;background:var(--accent-soft);color:var(--accent-2);padding:1px 7px;border-radius:999px;font-size:10px;font-weight:600;letter-spacing:.03em;font-family:var(--sans);border:1px solid var(--accent);white-space:nowrap}
+  .relax-row-expand td{padding:0!important;border-bottom:1px solid var(--line)}
+  .relax-panel{background:linear-gradient(180deg,var(--accent-soft) 0%,var(--surface-2) 100%);padding:20px 28px;border-left:3px solid var(--accent)}
+  .relax-title-row{display:flex;justify-content:space-between;align-items:flex-start;gap:20px;margin-bottom:14px;flex-wrap:wrap}
+  .relax-title{font-family:var(--serif);font-size:15px;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+  .relax-meta{font-size:11.5px;color:var(--ink-3);margin-top:3px;font-family:var(--mono)}
+  .relax-actions{display:flex;gap:8px;flex-shrink:0}
+  .relax-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:6px}
+  .relax-option{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--surface);border:1px solid var(--line);border-radius:4px;cursor:pointer;transition:all .15s;min-width:0}
+  .relax-option:hover{border-color:var(--accent);background:var(--surface-2)}
+  .relax-option input{appearance:none;width:14px;height:14px;border:1px solid var(--line-2);background:var(--surface);border-radius:2px;cursor:pointer;display:grid;place-items:center;flex-shrink:0;margin:0}
+  .relax-option input:checked{background:var(--accent);border-color:var(--accent)}
+  .relax-option input:checked::after{content:'';width:7px;height:4px;border:1.5px solid var(--surface);border-top:none;border-right:none;transform:translateY(-1px) rotate(-45deg)}
+  .relax-option.checked{border-color:var(--accent);background:var(--accent-soft)}
+  .relax-label{flex:1;font-size:12px;color:var(--ink-2);line-height:1.4;font-family:var(--sans);min-width:0;word-break:break-word}
+  .relax-label strong{color:var(--ink);font-weight:600}
+  .relax-label em{font-family:var(--mono);font-size:11px;font-style:normal;color:var(--ink-2);background:var(--surface-2);padding:1px 5px;border-radius:2px;border:1px solid var(--line)}
+  .relax-impact{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--accent-2);background:var(--surface);border:1px solid var(--accent);padding:2px 7px;border-radius:999px;flex-shrink:0}
+  .relax-empty{padding:14px;color:var(--ink-3);font-style:italic;font-size:12.5px;text-align:center;background:var(--surface);border-radius:4px}
+  .relax-show-more{background:none;border:1px dashed var(--line-2);color:var(--ink-2);padding:7px 14px;font-size:11px;cursor:pointer;border-radius:3px;font-family:var(--sans);width:100%;margin-top:8px;text-align:center}
+  .relax-show-more:hover{border-color:var(--accent);color:var(--accent-2);background:var(--surface)}
+  .relax-summary{margin-top:12px;padding:10px 14px;background:var(--surface);border-radius:4px;font-size:12px;color:var(--ink-2);border-left:2px solid var(--accent);display:flex;justify-content:space-between;align-items:center;gap:14px;flex-wrap:wrap}
+  .relax-summary strong{color:var(--ink);font-weight:600}
+  .relax-summary .bigger{font-family:var(--serif);font-style:italic;color:var(--accent);font-weight:500;font-size:14px}
+  /* Relaxed row: a single solid stripe on the very first cell (not per-cell segments),
+     plus a subtle full-row tint so the cue is unmissable. */
+  tr.alloc-row.relaxed td:first-child{box-shadow:inset 4px 0 0 var(--accent)}
+  tr.alloc-row.relaxed:not(.short):not(.empty) td{background:rgba(15,79,63,.04)}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-inner">
+    <div class="brand">
+      <div class="brand-mark">csv</div>
+      <div class="brand-sub">Allocator</div>
+    </div>
+    <div class="stepper" id="stepper">
+      <div class="step active" data-step="1"><span class="num">1</span><span>Upload</span></div>
+      <div class="step-sep"></div>
+      <div class="step" data-step="2"><span class="num">2</span><span>Filter</span></div>
+      <div class="step-sep"></div>
+      <div class="step" data-step="3"><span class="num">3</span><span>Allocate &amp; Output</span></div>
+    </div>
+  </div>
+</header>
+
+<main>
+
+  <!-- STEP 1 -->
+  <section class="step-panel active" id="panel-1">
+    <div class="upload-hero">
+      <div class="upload-eyebrow">Step One · Upload &amp; Configure</div>
+      <h1 class="upload-title">Drop your <em>CSV</em> to begin.</h1>
+      <p class="upload-lede">Allocate any items into buckets — customers to partners, leads to reps, tickets to teams. Bring your own CSV; everything runs locally in your browser.</p>
+    </div>
+    <div class="drop-zone" id="dropZone" role="button" tabindex="0" aria-label="Upload CSV">
+      <div class="drop-icon">↓</div>
+      <div class="drop-title">Drag &amp; drop your CSV here</div>
+      <div class="drop-sub">or <strong>click to browse</strong> — supports .csv up to ~200 MB</div>
+    </div>
+    <div class="parse-status" id="parseStatus"></div>
+    <div class="upload-meta" id="uploadMeta" style="display:none">
+      <div class="upload-meta-item"><div class="upload-meta-label">File</div><div class="upload-meta-val" id="metaFile">—</div></div>
+      <div class="upload-meta-item"><div class="upload-meta-label">Rows</div><div class="upload-meta-val" id="metaRows">—</div></div>
+      <div class="upload-meta-item"><div class="upload-meta-label">Columns</div><div class="upload-meta-val" id="metaCols">—</div></div>
+    </div>
+
+    <!-- v6 — Config section (revealed after successful parse) -->
+    <div class="config-card" id="configCard" style="display:none">
+      <div class="config-section">
+        <div class="config-heading">
+          <div class="config-eyebrow">Step One — continued</div>
+          <h2 class="config-title">Configure your <em>allocation</em></h2>
+          <p class="config-lede">Pick which column holds the items you're distributing and which column defines the buckets. We've suggested defaults based on your data.</p>
+        </div>
+        <div class="config-grid">
+          <div class="config-field">
+            <label for="cfgItemCol">What to allocate <span class="req">(items)</span></label>
+            <select id="cfgItemCol"></select>
+            <div class="config-hint" id="cfgItemHint">Each row in this column is one item to allocate.</div>
+          </div>
+          <div class="config-field">
+            <label for="cfgBucketCol">Allocate to <span class="req">(buckets)</span></label>
+            <select id="cfgBucketCol"></select>
+            <div class="config-hint" id="cfgBucketHint">Each unique value in this column becomes a bucket that receives items.</div>
+          </div>
+          <div class="config-field">
+            <label for="cfgLabelCol">Display label <span class="opt">(optional)</span></label>
+            <select id="cfgLabelCol"><option value="">— none —</option></select>
+            <div class="config-hint">Shown next to bucket values in tables, for context (e.g. partner name).</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="config-section">
+        <div class="config-heading">
+          <h3 class="config-subtitle">Choose filter columns</h3>
+          <p class="config-lede">Tick the columns you want to filter by, and pick how each one should behave. Defaults are suggested from the data — you can change or expand anytime.</p>
+        </div>
+        <div class="config-filters-controls">
+          <input type="search" class="filter-search" id="cfgFilterSearch" placeholder="Search columns…" style="max-width:280px" />
+          <label class="show-short-toggle"><input type="checkbox" id="cfgShowAllCols" /><span>Show all columns (incl. unsuitable)</span></label>
+          <div style="flex:1"></div>
+          <button class="mini-btn" id="cfgSelectAllFilters">Select all suggested</button>
+          <button class="mini-btn" id="cfgClearFilters">Clear</button>
+        </div>
+        <div class="config-filters-table-wrap">
+          <table class="config-filters-table">
+            <thead><tr>
+              <th style="width:80px">Include</th>
+              <th>Column</th>
+              <th style="width:170px">Profile</th>
+              <th style="width:180px">Filter type</th>
+            </tr></thead>
+            <tbody id="cfgFilterBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div style="text-align:center;margin-top:32px;display:none" id="continueWrap">
+      <button class="btn-primary" id="goToStep2" style="margin:0 auto">Continue to Filters →</button>
+    </div>
+  </section>
+
+  <!-- STEP 2 -->
+  <section class="step-panel" id="panel-2">
+    <div class="step2-layout">
+      <aside class="filters" id="filters">
+        <div class="filters-header">
+          <div class="filters-title">Filter Criteria</div>
+          <button class="reset-btn" id="resetFilters">Reset all</button>
+        </div>
+        <!-- v6 — all filter groups generated dynamically based on STATE.config.filters -->
+        <div id="dynamicFiltersHost"></div>
+      </aside>
+
+      <div class="preview">
+        <div class="preview-header">
+          <div>
+            <div class="count-eyebrow" id="countEyebrow">Matching items</div>
+            <div class="count-big"><em id="countMatch">0</em></div>
+            <div class="count-of">out of <span id="countTotal">0</span> rows in base</div>
+          </div>
+          <div class="count-actions">
+            <button class="btn-primary" id="goToStep3" disabled>Continue to Allocation →</button>
+            <button class="btn-ghost" id="backToStep1">← Back to upload</button>
+          </div>
+        </div>
+
+        <div class="preview-table-wrap">
+          <div class="preview-table-head">
+            <div>
+              <div class="preview-table-title" id="previewSectionTitle">Buckets in scope</div>
+              <div class="preview-table-meta" id="previewMeta">—</div>
+            </div>
+            <div class="preview-actions">
+              <label class="show-short-toggle"><input type="checkbox" id="previewShowEmpty" /><span>Include 0-match buckets</span></label>
+              <input type="search" class="alloc-table-search" id="previewSearch" placeholder="Search bucket or label…" />
+            </div>
+          </div>
+          <div class="preview-table">
+            <table id="previewTable">
+              <thead><tr>
+                <th style="width:160px" id="previewThBucket">Bucket</th>
+                <th id="previewThLabel">Label</th>
+                <th class="num" style="width:170px">Items available<div class="th-sub">under current filters</div></th>
+                <th class="num" style="width:160px">Items in bucket<div class="th-sub">total in base</div></th>
+              </tr></thead>
+              <tbody id="previewBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- STEP 3 -->
+  <section class="step-panel" id="panel-3">
+    <div class="alloc-layout">
+
+      <div class="alloc-config">
+        <div class="alloc-config-main">
+          <div class="alloc-eyebrow">Step Three · Per-Bucket Allocation</div>
+          <div class="alloc-title">Give each bucket <em id="blanketEcho">50</em> items.</div>
+          <div class="alloc-controls">
+            <div class="ctrl-field">
+              <label>Per-bucket N</label>
+              <input type="number" id="blanketN" value="50" min="1" />
+            </div>
+            <button class="blanket-btn" id="applyBlanket">Apply to all</button>
+            <div class="ctrl-field">
+              <label>Allocation order</label>
+              <select id="allocSort">
+                <option value="original">Original CSV order</option>
+                <option value="random">Random</option>
+              </select>
+            </div>
+          </div>
+        </div>
+        <div class="count-actions">
+          <button class="btn-ghost" id="backToStep2">← Adjust filters</button>
+        </div>
+      </div>
+
+      <div class="alloc-summary" id="allocSummary">
+        <div class="summary-stat"><div class="lbl">Allocation buckets</div><div class="val" id="sumPartners">0</div></div>
+        <div class="summary-stat"><div class="lbl">Total requested</div><div class="val" id="sumRequested">0</div></div>
+        <div class="summary-stat full"><div class="lbl">Will be allocated</div><div class="val" id="sumAllocated">0</div></div>
+        <div class="summary-stat"><div class="lbl">Shortfall (buckets · customers)</div><div class="val" id="sumShort">0</div></div>
+      </div>
+
+      <div class="alloc-banner" id="shortBanner">
+        <div class="msg" id="shortMsg"></div>
+        <div class="alloc-banner-actions">
+          <button class="banner-btn" id="autoCapAll">Auto-cap to available</button>
+          <button class="banner-btn outline" id="suggestN">Drop blanket N to fit all</button>
+        </div>
+      </div>
+
+      <div class="alloc-table-wrap">
+        <div class="alloc-table-head">
+          <div>
+            <div class="alloc-table-title">Allocation breakdown</div>
+            <div class="alloc-table-meta" id="allocMeta">—</div>
+          </div>
+          <div class="alloc-table-actions">
+            <label class="show-short-toggle"><input type="checkbox" id="onlyShortToggle" /><span>Show only shortfalls</span></label>
+            <input type="search" class="alloc-table-search" id="allocSearch" placeholder="Search partner or site ID…" />
+          </div>
+        </div>
+        <div class="alloc-table-body">
+          <table id="allocTable">
+            <thead>
+              <tr>
+                <th style="width:36px">#</th>
+                <th style="width:110px" id="allocThBucket">Bucket</th>
+                <th id="allocThLabel">Label</th>
+                <th class="num" style="width:74px">Available</th>
+                <th class="num" style="width:90px">Requested</th>
+                <th class="num" style="width:74px">Allocated</th>
+                <th style="width:110px">Status</th>
+                <th style="width:96px"></th>
+              </tr>
+            </thead>
+            <tbody id="allocBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="output-actions">
+        <div class="output-text">
+          <div class="lbl">Final output</div>
+          <div class="val"><em id="finalCount">0</em> items</div>
+          <div class="sub" id="finalSub">—</div>
+        </div>
+        <div class="output-btns">
+          <button class="btn-primary" id="dlCsv">⬇ Download allocated rows (CSV)</button>
+          <button class="btn-ghost" id="dlBreakdown">⬇ Download allocation summary (CSV)</button>
+          <button class="btn-ghost" id="dlIds">⬇ Download item IDs only (txt)</button>
+          <button class="btn-ghost" id="copyIds">⎘ Copy item IDs to clipboard</button>
+        </div>
+      </div>
+
+      <div class="footer-nav">
+        <button class="btn-ghost" id="startOver">Start over (new file)</button>
+        <div></div>
+      </div>
+
+    </div>
+  </section>
+
+</main>
+
+<div class="toast" id="toast">Copied to clipboard</div>
+
+<script>
+// =====================================================
+// STATE — generic, data-driven
+// =====================================================
+const STATE = {
+  rows: [], headers: [], filename: '',
+  // v6 — configuration set in Step 1
+  config: {
+    bucketCol: '',     // column whose unique values become allocation buckets
+    itemCol: '',       // column whose values are the items being allocated
+    labelCol: '',      // optional column shown alongside bucket for context
+    filters: [],       // [{col, type, label}] — types: 'multiselect' | 'exclusion' | 'range'
+  },
+  columnStats: {},     // per-column profile from analyzeColumns()
+  // Active filter state — keyed by column name (and a special '__bucket' for the bucket filter)
+  filterState: {},     // {col: {selected:Set} | {on:bool} | {min,n,max:n}}
+  // Indexes (built after config is committed)
+  bucketLabels: {},          // bucketValue -> labelValue
+  byBucketIndex: new Map(),  // bucketValue -> [rows]
+  bucketsList: [],           // ordered list of unique bucket values
+  // Step 2/3 working data
+  filtered: [], filterTimer: null,
+  uploadedBucketVals: [],
+  uploadedUnmatched: [],
+  allocBuckets: [], allocN: new Map(), allocRelax: new Map(),
+  relaxExpanded: new Set(), relaxShowAll: new Set(),
+  allocResult: [],
+  blanketN: 50, allocSort: 'original',
+};
+
+// =====================================================
+// UTILS
+// =====================================================
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+const fmt = n => Number(n).toLocaleString('en-IN');
+const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const niceLabel = col => String(col).replace(/[_-]+/g, ' ').replace(/\s+/g,' ').trim();
+const showToast = msg => {
+  const t = $('#toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(t._tm); t._tm = setTimeout(()=>t.classList.remove('show'), 1800);
+};
+function setStep(n){
+  $$('.step-panel').forEach(p=>p.classList.remove('active'));
+  $('#panel-'+n).classList.add('active');
+  $$('#stepper .step').forEach(s=>{
+    const k = parseInt(s.dataset.step,10);
+    s.classList.toggle('active', k===n);
+    s.classList.toggle('done', k<n);
+  });
+  window.scrollTo(0, 0);
+  document.documentElement.scrollTop = 0;
+  document.body.scrollTop = 0;
+  requestAnimationFrame(()=>{ window.scrollTo(0, 0); });
+}
+
+// File picker — JS-only, no persistent <input type="file"> in DOM
+function pickFile(accept, callback){
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = accept;
+  input.style.cssText = 'position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0;pointer-events:none';
+  document.body.appendChild(input);
+  input.addEventListener('change', () => {
+    const f = input.files && input.files[0];
+    setTimeout(() => { if (input.parentNode) input.parentNode.removeChild(input); }, 200);
+    if (f) callback(f);
+  }, { once: true });
+  setTimeout(() => { if (input.parentNode && !input.files?.length) input.parentNode.removeChild(input); }, 60000);
+  input.click();
+}
+
+// =====================================================
+// STEP 1 — UPLOAD
+// =====================================================
+const dropZone = $('#dropZone');
+['dragenter','dragover'].forEach(ev=>dropZone.addEventListener(ev,e=>{e.preventDefault();dropZone.classList.add('dragover')}));
+['dragleave','drop'].forEach(ev=>dropZone.addEventListener(ev,e=>{e.preventDefault();dropZone.classList.remove('dragover')}));
+dropZone.addEventListener('drop',e=>{const f=e.dataTransfer.files&&e.dataTransfer.files[0]; if(f)handleFile(f)});
+dropZone.addEventListener('click', ()=> pickFile('.csv,text/csv', handleFile));
+dropZone.addEventListener('keydown', e => {
+  if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); pickFile('.csv,text/csv', handleFile); }
+});
+
+function setStatus(kind, html){
+  const el = $('#parseStatus');
+  el.className = 'parse-status show ' + kind;
+  el.innerHTML = html;
+}
+
+function handleFile(file){
+  setStatus('loading', `<strong>Parsing</strong> <span style="font-family:var(--mono)">${escapeHtml(file.name)}</span> …`);
+  $('#uploadMeta').style.display = 'none';
+  $('#continueWrap').style.display = 'none';
+  $('#configCard').style.display = 'none';
+  Papa.parse(file, {
+    header: true, skipEmptyLines: true,
+    complete(res){
+      const rows = res.data;
+      if (!rows.length){ setStatus('err', 'No rows found in CSV.'); return; }
+      const headers = res.meta.fields || Object.keys(rows[0]);
+      if (!headers.length){ setStatus('err', 'No columns found — is this a CSV with a header row?'); return; }
+      STATE.rows = rows; STATE.headers = headers; STATE.filename = file.name;
+      analyzeColumns();
+      buildConfigUI();
+      $('#metaFile').textContent = file.name;
+      $('#metaRows').textContent = fmt(rows.length);
+      $('#metaCols').textContent = headers.length;
+      $('#uploadMeta').style.display = 'grid';
+      $('#configCard').style.display = 'block';
+      $('#continueWrap').style.display = 'block';
+      $('#countTotal').textContent = fmt(rows.length);
+      setStatus('ok', `Parsed <strong>${fmt(rows.length)}</strong> rows · <strong>${headers.length}</strong> columns. Ready to configure.`);
+    },
+    error(err){ setStatus('err', 'Failed to parse: ' + err.message); }
+  });
+}
+
+// =====================================================
+// COLUMN ANALYZER — runs once after parse
+// =====================================================
+function analyzeColumns(){
+  const stats = {};
+  const rows = STATE.rows;
+  for (const col of STATE.headers){
+    let blanks = 0, numNumeric = 0;
+    const unique = new Set();
+    let nmin = Infinity, nmax = -Infinity;
+    for (const r of rows){
+      const v = r[col];
+      if (v == null || String(v).trim() === ''){ blanks++; continue; }
+      const s = String(v);
+      unique.add(s);
+      const n = parseFloat(v);
+      if (!isNaN(n) && isFinite(n)){
+        numNumeric++;
+        if (n<nmin) nmin=n;
+        if (n>nmax) nmax=n;
+      }
+    }
+    const nonBlank = rows.length - blanks;
+    stats[col] = {
+      unique: unique.size,
+      blanks, nonBlank,
+      blankPct: blanks / Math.max(1, rows.length),
+      allNumeric: nonBlank > 0 && numNumeric === nonBlank,
+      numericMin: isFinite(nmin) ? nmin : null,
+      numericMax: isFinite(nmax) ? nmax : null,
+      examples: [...unique].slice(0, 5),
+    };
+  }
+  STATE.columnStats = stats;
+}
+
+function suggestFilterType(col){
+  const s = STATE.columnStats[col];
+  if (!s || s.unique <= 1) return 'none';
+  if (s.unique > STATE.rows.length * 0.5) return 'none';        // ID-like
+  if (s.blankPct > 0.5 && s.unique > 10) return 'exclusion';    // mostly-blank with diverse values → "is allocated" pattern
+  if (s.allNumeric && s.unique > 30) return 'range';
+  if (s.unique <= 60) return 'multiselect';
+  if (s.allNumeric) return 'range';
+  return 'none';
+}
+
+function suggestInclude(col, bucketCol, itemCol){
+  if (col === bucketCol || col === itemCol) return false;
+  const t = suggestFilterType(col);
+  return t !== 'none';
+}
+
+function suggestBucketCol(){
+  // Prefer name keywords; otherwise medium-diversity column
+  const names = ['site', 'partner', 'store', 'branch', 'region', 'territory', 'team', 'rep', 'agent'];
+  for (const n of names){
+    const m = STATE.headers.find(c => c.toLowerCase().includes(n));
+    if (m) return m;
+  }
+  // Pick column with 5..rows/3 unique values
+  const candidates = STATE.headers.filter(c => {
+    const s = STATE.columnStats[c];
+    return s && s.unique >= 5 && s.unique <= STATE.rows.length / 3;
+  });
+  return candidates[0] || STATE.headers[1] || STATE.headers[0];
+}
+
+function suggestItemCol(){
+  // Prefer name ending in 'id'/'_id'
+  let bestNamed = null;
+  for (const c of STATE.headers){
+    const lo = c.toLowerCase();
+    if (lo === 'id' || lo.endsWith('_id') || lo.endsWith('id')){
+      const s = STATE.columnStats[c];
+      if (s && s.unique > 100){ bestNamed = c; break; }
+    }
+  }
+  if (bestNamed) return bestNamed;
+  // Else column with most unique values
+  let best = STATE.headers[0], bestU = -1;
+  for (const c of STATE.headers){
+    const s = STATE.columnStats[c];
+    if (s && s.unique > bestU){ bestU = s.unique; best = c; }
+  }
+  return best;
+}
+
+function suggestLabelCol(bucketCol){
+  // Find a name-like column that is similar cardinality to bucketCol
+  const bs = STATE.columnStats[bucketCol];
+  if (!bs) return '';
+  const names = ['name', 'title', 'label', 'partner'];
+  for (const n of names){
+    const m = STATE.headers.find(c => c !== bucketCol && c.toLowerCase().includes(n));
+    if (m){
+      const s = STATE.columnStats[m];
+      // Label should have at most a few times the unique values of bucket (one label per bucket ideally)
+      if (s && s.unique <= bs.unique * 1.5) return m;
+    }
+  }
+  return '';
+}
+
+// =====================================================
+// CONFIG UI — Step 1 second half
+// =====================================================
+function buildConfigUI(){
+  // Populate the three column dropdowns
+  const itemSel = $('#cfgItemCol'); itemSel.innerHTML = '';
+  const bucketSel = $('#cfgBucketCol'); bucketSel.innerHTML = '';
+  const labelSel = $('#cfgLabelCol'); labelSel.innerHTML = '<option value="">— none —</option>';
+  for (const c of STATE.headers){
+    const s = STATE.columnStats[c];
+    const meta = ` — ${fmt(s.unique)} unique`;
+    itemSel.appendChild(new Option(c + meta, c));
+    bucketSel.appendChild(new Option(c + meta, c));
+    labelSel.appendChild(new Option(c + meta, c));
+  }
+  // Pre-select suggestions
+  STATE.config.itemCol = suggestItemCol();
+  STATE.config.bucketCol = suggestBucketCol();
+  STATE.config.labelCol = suggestLabelCol(STATE.config.bucketCol);
+  itemSel.value = STATE.config.itemCol;
+  bucketSel.value = STATE.config.bucketCol;
+  labelSel.value = STATE.config.labelCol;
+
+  // Wire changes
+  itemSel.addEventListener('change', e => { STATE.config.itemCol = e.target.value; renderConfigFilterTable(); });
+  bucketSel.addEventListener('change', e => {
+    STATE.config.bucketCol = e.target.value;
+    // Re-suggest a label if the existing one matches the new bucket
+    if (STATE.config.labelCol === STATE.config.bucketCol){
+      STATE.config.labelCol = suggestLabelCol(STATE.config.bucketCol);
+      labelSel.value = STATE.config.labelCol;
+    }
+    renderConfigFilterTable();
+  });
+  labelSel.addEventListener('change', e => { STATE.config.labelCol = e.target.value; renderConfigFilterTable(); });
+
+  // Build initial filter config (auto-suggested includes/types)
+  STATE.config.filters = [];
+  for (const col of STATE.headers){
+    if (col === STATE.config.bucketCol || col === STATE.config.itemCol) continue;
+    const t = suggestFilterType(col);
+    if (t !== 'none'){
+      STATE.config.filters.push({col, type: t, label: niceLabel(col)});
+    }
+  }
+  renderConfigFilterTable();
+
+  $('#cfgFilterSearch').addEventListener('input', renderConfigFilterTable);
+  $('#cfgShowAllCols').addEventListener('change', renderConfigFilterTable);
+  $('#cfgSelectAllFilters').addEventListener('click', ()=>{
+    STATE.config.filters = [];
+    for (const col of STATE.headers){
+      if (col === STATE.config.bucketCol || col === STATE.config.itemCol) continue;
+      const t = suggestFilterType(col);
+      if (t !== 'none') STATE.config.filters.push({col, type: t, label: niceLabel(col)});
+    }
+    renderConfigFilterTable();
+  });
+  $('#cfgClearFilters').addEventListener('click', ()=>{ STATE.config.filters = []; renderConfigFilterTable(); });
+}
+
+function renderConfigFilterTable(){
+  const tb = $('#cfgFilterBody'); tb.innerHTML = '';
+  const showAll = $('#cfgShowAllCols').checked;
+  const q = ($('#cfgFilterSearch').value || '').toLowerCase().trim();
+  const selectedMap = new Map(STATE.config.filters.map(f => [f.col, f]));
+
+  for (const col of STATE.headers){
+    if (q && !col.toLowerCase().includes(q)) continue;
+    const s = STATE.columnStats[col];
+    const isBucket = col === STATE.config.bucketCol;
+    const isItem = col === STATE.config.itemCol;
+    const suggested = suggestFilterType(col);
+    const unsuitable = suggested === 'none';
+    if (!showAll && unsuitable && !isBucket && !isItem) continue;
+
+    const tr = document.createElement('tr');
+    const isLocked = isBucket || isItem;
+    if (isLocked) tr.classList.add('row-locked');
+    else if (unsuitable) tr.classList.add('row-unsuitable');
+    else if (selectedMap.has(col)) tr.classList.add('row-suggested');
+
+    const sel = selectedMap.get(col);
+    const checked = !!sel;
+    const currentType = sel ? sel.type : (suggested === 'none' ? 'multiselect' : suggested);
+
+    const profileParts = [];
+    profileParts.push(`<span class="pill">${fmt(s.unique)} unique</span>`);
+    if (s.blankPct > 0.05) profileParts.push(`<span class="pill ${s.blankPct>0.5?'warn':''}">${Math.round(s.blankPct*100)}% blank</span>`);
+    if (s.allNumeric) profileParts.push(`<span class="pill">numeric</span>`);
+
+    let lockedTag = '';
+    if (isBucket) lockedTag = `<span class="row-locked-badge">Bucket</span>`;
+    if (isItem) lockedTag = `<span class="row-locked-badge">Item</span>`;
+
+    tr.innerHTML = `
+      <td>${isLocked ? lockedTag : `<input type="checkbox" data-col="${escapeHtml(col)}" ${checked?'checked':''} />`}</td>
+      <td><div class="col-name">${escapeHtml(col)}</div></td>
+      <td class="col-profile">${profileParts.join(' ')}</td>
+      <td>${isLocked ? '<span style="color:var(--ink-3);font-size:11px;font-style:italic">used as ' + (isBucket?'bucket':'item') + '</span>' :
+        `<select data-col="${escapeHtml(col)}" ${checked?'':'disabled'}>
+          <option value="multiselect" ${currentType==='multiselect'?'selected':''}>Multi-select (categorical)</option>
+          <option value="exclusion" ${currentType==='exclusion'?'selected':''}>Exclusion toggle (skip non-empty)</option>
+          <option value="range" ${currentType==='range'?'selected':''}>Numeric range (min/max)</option>
+        </select>`}</td>`;
+    tb.appendChild(tr);
+  }
+  // Wire checkboxes
+  tb.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+    cb.addEventListener('change', e=>{
+      const col = cb.dataset.col;
+      const typeSel = tb.querySelector(`select[data-col="${col}"]`);
+      if (cb.checked){
+        const t = typeSel ? typeSel.value : (suggestFilterType(col) || 'multiselect');
+        STATE.config.filters.push({col, type: t === 'none' ? 'multiselect' : t, label: niceLabel(col)});
+      } else {
+        STATE.config.filters = STATE.config.filters.filter(f => f.col !== col);
+      }
+      renderConfigFilterTable();
+    });
+  });
+  tb.querySelectorAll('select[data-col]').forEach(sel=>{
+    sel.addEventListener('change', e=>{
+      const col = sel.dataset.col;
+      const f = STATE.config.filters.find(x => x.col === col);
+      if (f) f.type = sel.value;
+    });
+  });
+}
+
+// =====================================================
+// COMMIT CONFIG → build indexes & filter state
+// =====================================================
+function commitConfigAndIndex(){
+  // Build by-bucket index and bucket→label map
+  const {bucketCol, labelCol} = STATE.config;
+  STATE.byBucketIndex = new Map();
+  STATE.bucketLabels = {};
+  const bucketsList = [];
+  const seen = new Set();
+  for (const r of STATE.rows){
+    const b = r[bucketCol] == null || String(r[bucketCol]).trim() === '' ? '(blank)' : String(r[bucketCol]);
+    if (!STATE.byBucketIndex.has(b)){
+      STATE.byBucketIndex.set(b, []);
+      if (!seen.has(b)){ seen.add(b); bucketsList.push(b); }
+    }
+    STATE.byBucketIndex.get(b).push(r);
+    if (labelCol){
+      const lv = r[labelCol] == null ? '' : String(r[labelCol]);
+      if (!STATE.bucketLabels[b] && lv) STATE.bucketLabels[b] = lv;
+    }
+  }
+  STATE.bucketsList = bucketsList;
+
+  // Initialize filter state for each configured filter
+  STATE.filterState = {};
+  // Bucket filter (always present)
+  STATE.filterState.__bucket = { selected: new Set() };
+  for (const f of STATE.config.filters){
+    if (f.type === 'multiselect') STATE.filterState[f.col] = { selected: new Set() };
+    else if (f.type === 'exclusion') STATE.filterState[f.col] = { on: true };
+    else if (f.type === 'range') STATE.filterState[f.col] = { min: null, max: null };
+  }
+  STATE.uploadedBucketVals = [];
+  STATE.uploadedUnmatched = [];
+}
+
+// =====================================================
+// STEP 2 — DYNAMIC FILTER SIDEBAR
+// =====================================================
+function buildFilterSidebar(){
+  const host = $('#dynamicFiltersHost');
+  host.innerHTML = '';
+  // 1) Bucket filter (always first)
+  host.appendChild(makeBucketFilterGroup());
+  // 2) User-configured filters in order
+  for (const f of STATE.config.filters){
+    host.appendChild(makeFilterGroup(f));
+  }
+  // Wire common interactions (accordion toggle)
+  host.querySelectorAll('.filter-group .filter-head').forEach(h=>{
+    h.addEventListener('click', e=>{
+      if (e.target.closest('.clear-btn')) return;
+      h.parentElement.classList.toggle('open');
+    });
+  });
+  // Per-group clear buttons
+  host.querySelectorAll('.clear-btn').forEach(btn=>{
+    btn.addEventListener('click', e=>{
+      e.stopPropagation();
+      clearFilter(btn.dataset.clear);
+    });
+  });
+  // Reset all
+  $('#resetFilters').onclick = resetAll;
+  // Preview controls
+  $('#previewSearch')?.addEventListener('input', ()=>renderPreview());
+  $('#previewShowEmpty')?.addEventListener('change', ()=>renderPreview());
+}
+
+// — bucket filter group with CSV upload + manual checklist
+function makeBucketFilterGroup(){
+  const {bucketCol, labelCol} = STATE.config;
+  const g = document.createElement('div');
+  g.className = 'filter-group';
+  g.dataset.key = '__bucket';
+  g.innerHTML = `
+    <div class="filter-head">
+      <span class="filter-title-text">Allocate-to: <span style="font-family:var(--mono);font-size:11px">${escapeHtml(bucketCol)}</span></span>
+      <span class="badge empty" id="badge-__bucket">any</span>
+      <button class="clear-btn" data-clear="__bucket" title="Clear">×</button>
+      <span class="chev">▾</span>
+    </div>
+    <div class="filter-body">
+      <div class="section-label">Upload bucket list (CSV)</div>
+      <div class="partner-csv-zone" id="bucketCsvZone" role="button" tabindex="0" aria-label="Upload bucket values CSV">
+        <div class="icon">↑</div>
+        <div class="title">Drop or click to upload</div>
+        <div class="sub">CSV with a <span style="font-family:var(--mono);font-size:10px">${escapeHtml(bucketCol)}</span> column, or one value per row</div>
+      </div>
+      <div class="csv-upload-result" id="csvUploadResult"></div>
+
+      <div class="section-label">Or pick manually</div>
+      <input class="filter-search" id="bucketSearch" placeholder="Search ${escapeHtml(bucketCol)}${labelCol?' or '+escapeHtml(labelCol):''}…" />
+      <div class="filter-sub-actions">
+        <button class="mini-btn" data-act="bucket-clear">Clear</button>
+        <button class="mini-btn" data-act="bucket-visible">Select visible</button>
+      </div>
+      <div class="checkbox-list" id="bucketList"></div>
+    </div>`;
+  // Wire after attaching
+  setTimeout(()=>{
+    buildBucketList('');
+    $('#bucketSearch').addEventListener('input', e => buildBucketList(e.target.value));
+    g.querySelectorAll('.filter-sub-actions .mini-btn').forEach(btn=>{
+      btn.addEventListener('click', ()=>{
+        if (btn.dataset.act === 'bucket-clear'){
+          STATE.filterState.__bucket.selected.clear();
+          buildBucketList($('#bucketSearch').value);
+        }
+        if (btn.dataset.act === 'bucket-visible'){
+          $('#bucketList').querySelectorAll('input[type=checkbox]').forEach(cb=>{
+            cb.checked = true;
+            STATE.filterState.__bucket.selected.add(cb.dataset.val);
+          });
+        }
+        updateBucketBadge();
+        debounceFilter();
+      });
+    });
+    setupBucketCsvZone();
+  }, 0);
+  return g;
+}
+
+function buildBucketList(query){
+  const q = (query||'').toLowerCase().trim();
+  const {bucketLabels} = STATE;
+  const all = STATE.bucketsList.filter(b => {
+    if (!q) return true;
+    const lbl = bucketLabels[b] || '';
+    return b.toLowerCase().includes(q) || lbl.toLowerCase().includes(q);
+  }).sort();
+  const c = $('#bucketList'); c.innerHTML = '';
+  const max = 500;
+  const sel = STATE.filterState.__bucket.selected;
+  for (const v of all.slice(0, max)){
+    const lbl = bucketLabels[v] || '';
+    const el = document.createElement('label');
+    el.className = 'checkbox';
+    el.innerHTML = `
+      <input type="checkbox" data-val="${escapeHtml(v)}" ${sel.has(v)?'checked':''} />
+      <span><span style="font-family:var(--mono);font-size:11px">${escapeHtml(v)}</span></span>
+      <span class="count" style="max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="${escapeHtml(lbl)}">${escapeHtml(lbl)}</span>`;
+    c.appendChild(el);
+  }
+  if (all.length > max){
+    const m = document.createElement('div');
+    m.style.cssText = 'font-size:11px;color:var(--ink-3);font-style:italic;padding:8px 4px;text-align:center';
+    m.textContent = `${all.length - max} more — narrow your search`;
+    c.appendChild(m);
+  }
+  if (!all.length){
+    const m = document.createElement('div');
+    m.style.cssText = 'font-size:12px;color:var(--ink-3);padding:8px 4px;text-align:center';
+    m.textContent = 'No buckets match.';
+    c.appendChild(m);
+  }
+  c.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+    cb.addEventListener('change',()=>{
+      if (cb.checked) sel.add(cb.dataset.val); else sel.delete(cb.dataset.val);
+      updateBucketBadge();
+      debounceFilter();
+    });
+  });
+}
+
+function updateBucketBadge(){
+  const el = $('#badge-__bucket');
+  if (!el) return;
+  const sel = STATE.filterState.__bucket.selected;
+  const fromUpload = STATE.uploadedBucketVals.length > 0;
+  const grp = document.querySelector('.filter-group[data-key="__bucket"]');
+  if (!sel.size){
+    el.textContent = 'any'; el.className = 'badge empty';
+    if (grp) grp.classList.remove('has-selection');
+  } else if (fromUpload){
+    el.textContent = `📄 ${fmt(sel.size)} from CSV`;
+    el.className = 'badge upload';
+    if (grp) grp.classList.add('has-selection');
+  } else {
+    el.textContent = `${fmt(sel.size)} selected`;
+    el.className = 'badge';
+    if (grp) grp.classList.add('has-selection');
+  }
+}
+
+function setupBucketCsvZone(){
+  const zone = $('#bucketCsvZone'); if (!zone) return;
+  ['dragenter','dragover'].forEach(ev=>zone.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();zone.classList.add('dragover')}));
+  ['dragleave','drop'].forEach(ev=>zone.addEventListener(ev,e=>{e.preventDefault();e.stopPropagation();zone.classList.remove('dragover')}));
+  zone.addEventListener('drop',e=>{const f=e.dataTransfer.files&&e.dataTransfer.files[0]; if(f)parseBucketCsv(f)});
+  zone.addEventListener('click', ()=> pickFile('.csv,.txt', parseBucketCsv));
+  zone.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); pickFile('.csv,.txt', parseBucketCsv); }
+  });
+}
+
+function parseBucketCsv(file){
+  const targetCol = STATE.config.bucketCol;
+  Papa.parse(file, {
+    header: true, skipEmptyLines: true,
+    complete(res){
+      const fields = res.meta.fields || [];
+      const norm = s => String(s||'').toLowerCase().replace(/[\s_-]/g,'');
+      const targetNorm = norm(targetCol);
+      let key = fields.find(f => norm(f) === targetNorm);
+      if (!key && fields.length === 1) key = fields[0];
+      if (key){
+        const vals = res.data.map(r => r[key]).filter(v => v!=null && String(v).trim()!=='').map(String);
+        handleBucketVals(vals, file.name);
+      } else {
+        Papa.parse(file, {
+          header: false, skipEmptyLines: true,
+          complete(r2){
+            const vals = r2.data.flat().map(v => String(v||'').trim()).filter(Boolean);
+            if (vals.length) handleBucketVals(vals, file.name);
+            else showCsvResult('err', `Couldn't find a "${escapeHtml(targetCol)}" column or any usable values in ${escapeHtml(file.name)}.`);
+          }
+        });
+      }
+    },
+    error(err){ showCsvResult('err', `Failed to parse: ${escapeHtml(err.message)}`); }
+  });
+}
+
+function handleBucketVals(raw, filename){
+  const cleaned = raw.map(s => String(s).trim()).filter(Boolean);
+  const unique = [...new Set(cleaned)];
+  const validSet = new Set(STATE.bucketsList);
+  const matched = [], unmatched = [];
+  for (const v of unique){
+    if (validSet.has(v)) matched.push(v);
+    else unmatched.push(v);
+  }
+  STATE.uploadedBucketVals = matched;
+  STATE.uploadedUnmatched = unmatched;
+  STATE.filterState.__bucket.selected = new Set(matched);
+  buildBucketList($('#bucketSearch')?.value || '');
+  updateBucketBadge();
+  const kind = unmatched.length ? 'warn' : 'ok';
+  const unmatchedHtml = unmatched.length ? `
+    <button class="csv-unmatched-tog" id="unmatchedTog">⚠ ${fmt(unmatched.length)} values not found in base — show list</button>
+    <div class="csv-unmatched-list" id="unmatchedList">${unmatched.slice(0,500).map(escapeHtml).join('<br>')}${unmatched.length>500?'<br><em>… and '+(unmatched.length-500)+' more</em>':''}</div>` : '';
+  showCsvResult(kind, `
+    <div class="csv-row"><div><strong style="font-size:13px">${escapeHtml(filename)}</strong></div><div><span class="num">${fmt(matched.length)}</span> / ${fmt(unique.length)} matched</div></div>
+    <div style="margin-top:4px;font-size:11px;opacity:.85">${fmt(matched.length)} bucket${matched.length===1?'':'s'} added to filter</div>
+    ${unmatchedHtml}
+    <button class="csv-clear-link" id="csvClearLink">remove upload</button>`);
+  if (unmatched.length) $('#unmatchedTog').addEventListener('click', ()=>$('#unmatchedList').classList.toggle('show'));
+  $('#csvClearLink').addEventListener('click', ()=>clearFilter('__bucket'));
+  debounceFilter();
+}
+
+function showCsvResult(kind, html){
+  const el = $('#csvUploadResult');
+  if (!el) return;
+  el.className = 'csv-upload-result show ' + kind;
+  el.innerHTML = html;
+}
+
+// — generic filter group for multiselect / exclusion / range
+function makeFilterGroup(f){
+  const {col, type, label} = f;
+  const g = document.createElement('div');
+  g.className = 'filter-group';
+  g.dataset.key = col;
+  const niceLbl = label || niceLabel(col);
+
+  if (type === 'multiselect'){
+    g.innerHTML = `
+      <div class="filter-head">
+        <span class="filter-title-text">${escapeHtml(niceLbl)} <span style="color:var(--ink-3);font-family:var(--mono);font-size:10px">${escapeHtml(col)}</span></span>
+        <span class="badge empty" id="badge-${escapeHtml(col)}">any</span>
+        <button class="clear-btn" data-clear="${escapeHtml(col)}" title="Clear">×</button>
+        <span class="chev">▾</span>
+      </div>
+      <div class="filter-body"><div class="checkbox-list" id="list-${escapeHtml(col)}"></div></div>`;
+    setTimeout(()=> populateMultiselectList(col), 0);
+  } else if (type === 'exclusion'){
+    g.classList.add('open', 'has-selection');
+    g.innerHTML = `
+      <div class="filter-head">
+        <span class="filter-title-text">Exclude rows with ${escapeHtml(niceLbl)}</span>
+        <span class="badge" id="badge-${escapeHtml(col)}">on</span>
+        <button class="clear-btn" data-clear="${escapeHtml(col)}" title="Turn off">×</button>
+        <span class="chev">▾</span>
+      </div>
+      <div class="filter-body">
+        <div class="toggle-row">
+          <div class="toggle-label">Skip rows where <span style="font-family:var(--mono);font-size:11px">${escapeHtml(col)}</span> has any non-empty value</div>
+          <div class="toggle on" data-tog="${escapeHtml(col)}" data-on="true"></div>
+        </div>
+      </div>`;
+    setTimeout(()=>{
+      g.querySelector('.toggle').addEventListener('click', e => {
+        const el = e.currentTarget;
+        const on = !(el.dataset.on === 'true');
+        el.dataset.on = on;
+        el.classList.toggle('on', on);
+        STATE.filterState[col].on = on;
+        $('#badge-'+CSS.escape(col)).textContent = on ? 'on' : 'off';
+        $('#badge-'+CSS.escape(col)).classList.toggle('empty', !on);
+        g.classList.toggle('has-selection', on);
+        debounceFilter();
+      });
+    }, 0);
+  } else if (type === 'range'){
+    const s = STATE.columnStats[col];
+    const hint = (s && s.numericMin !== null) ? `Data range: ${fmt(s.numericMin)} – ${fmt(s.numericMax)}` : '';
+    g.innerHTML = `
+      <div class="filter-head">
+        <span class="filter-title-text">${escapeHtml(niceLbl)} (range)</span>
+        <span class="badge empty" id="badge-${escapeHtml(col)}">any</span>
+        <button class="clear-btn" data-clear="${escapeHtml(col)}" title="Clear">×</button>
+        <span class="chev">▾</span>
+      </div>
+      <div class="filter-body">
+        <div class="range-row">
+          <div class="range-field"><label>Min</label><input type="number" data-range-min="${escapeHtml(col)}" placeholder="—" /></div>
+          <div class="range-field"><label>Max</label><input type="number" data-range-max="${escapeHtml(col)}" placeholder="—" /></div>
+        </div>
+        <div class="range-hint">${escapeHtml(hint)}. Leave blank for unbounded. Rows with blank/non-numeric values are excluded only when a range is set.</div>
+      </div>`;
+    setTimeout(()=>{
+      const minI = g.querySelector(`input[data-range-min="${CSS.escape(col)}"]`);
+      const maxI = g.querySelector(`input[data-range-max="${CSS.escape(col)}"]`);
+      minI.addEventListener('input', e => {
+        const v = e.target.value.trim();
+        STATE.filterState[col].min = v === '' ? null : parseFloat(v);
+        updateRangeBadge(col);
+        debounceFilter();
+      });
+      maxI.addEventListener('input', e => {
+        const v = e.target.value.trim();
+        STATE.filterState[col].max = v === '' ? null : parseFloat(v);
+        updateRangeBadge(col);
+        debounceFilter();
+      });
+    }, 0);
+  }
+  return g;
+}
+
+function populateMultiselectList(col){
+  const c = $('#list-' + CSS.escape(col));
+  if (!c) return;
+  // Compute value counts in base
+  const counts = new Map();
+  for (const r of STATE.rows){
+    const v = r[col] == null ? '' : String(r[col]);
+    counts.set(v, (counts.get(v) || 0) + 1);
+  }
+  const entries = [...counts.entries()].sort((a,b)=>{
+    if (a[0]===b[0]) return 0;
+    if (a[0]==='') return 1; if (b[0]==='') return -1;
+    const an=parseFloat(a[0]), bn=parseFloat(b[0]);
+    if (!isNaN(an)&&!isNaN(bn)) return an-bn;
+    return a[0].localeCompare(b[0]);
+  });
+  c.innerHTML = '';
+  // Bulk row (Select all / Deselect all)
+  if (entries.length > 1){
+    const bulkRow = document.createElement('div');
+    bulkRow.className = 'filter-bulk-row';
+    bulkRow.innerHTML = `
+      <span class="label">${entries.length} options</span>
+      <span class="bulk-actions">
+        <button class="bulk-btn" data-bulk="all" data-col="${escapeHtml(col)}">Select all</button>
+        <button class="bulk-btn" data-bulk="none" data-col="${escapeHtml(col)}">Deselect all</button>
+      </span>`;
+    c.appendChild(bulkRow);
+  }
+  const sel = STATE.filterState[col].selected;
+  for (const [val, count] of entries){
+    const lbl = document.createElement('label');
+    lbl.className = 'checkbox' + (val===''?' muted':'');
+    lbl.innerHTML = `<input type="checkbox" data-col="${escapeHtml(col)}" data-val="${escapeHtml(val)}" ${sel.has(val)?'checked':''} /><span>${val===''?'(blank)':escapeHtml(val)}</span><span class="count">${fmt(count)}</span>`;
+    c.appendChild(lbl);
+  }
+  c.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+    cb.addEventListener('change', ()=>{
+      if (cb.checked) sel.add(cb.dataset.val); else sel.delete(cb.dataset.val);
+      updateMultiBadge(col);
+      debounceFilter();
+    });
+  });
+  c.querySelectorAll('.bulk-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const action = btn.dataset.bulk;
+      c.querySelectorAll('input[type=checkbox]').forEach(cb=>{
+        if (action === 'all'){ cb.checked = true; sel.add(cb.dataset.val); }
+        else { cb.checked = false; sel.delete(cb.dataset.val); }
+      });
+      updateMultiBadge(col);
+      debounceFilter();
+    });
+  });
+}
+
+function updateMultiBadge(col){
+  const el = $('#badge-' + CSS.escape(col));
+  const grp = document.querySelector(`.filter-group[data-key="${CSS.escape(col)}"]`);
+  if (!el) return;
+  const sz = STATE.filterState[col].selected.size;
+  if (!sz){ el.textContent = 'any'; el.className = 'badge empty'; if (grp) grp.classList.remove('has-selection'); }
+  else { el.textContent = sz + ' selected'; el.className = 'badge'; if (grp) grp.classList.add('has-selection'); }
+}
+
+function updateRangeBadge(col){
+  const el = $('#badge-' + CSS.escape(col));
+  const grp = document.querySelector(`.filter-group[data-key="${CSS.escape(col)}"]`);
+  if (!el) return;
+  const r = STATE.filterState[col];
+  if (r.min===null && r.max===null){ el.textContent='any'; el.className='badge empty'; if (grp) grp.classList.remove('has-selection'); return; }
+  const parts = [];
+  if (r.min!==null) parts.push('≥ '+fmt(r.min));
+  if (r.max!==null) parts.push('≤ '+fmt(r.max));
+  el.textContent = parts.join(' · '); el.className = 'badge';
+  if (grp) grp.classList.add('has-selection');
+}
+
+function clearFilter(key){
+  if (key === '__bucket'){
+    STATE.filterState.__bucket.selected.clear();
+    STATE.uploadedBucketVals = [];
+    STATE.uploadedUnmatched = [];
+    const u = $('#csvUploadResult'); if (u) u.classList.remove('show');
+    buildBucketList($('#bucketSearch')?.value || '');
+    updateBucketBadge();
+  } else {
+    const f = STATE.config.filters.find(x => x.col === key);
+    if (!f) return;
+    if (f.type === 'multiselect'){
+      STATE.filterState[key].selected.clear();
+      $(`#list-${CSS.escape(key)}`).querySelectorAll('input[type=checkbox]').forEach(cb=>cb.checked=false);
+      updateMultiBadge(key);
+    } else if (f.type === 'exclusion'){
+      STATE.filterState[key].on = false;
+      const tog = document.querySelector(`.toggle[data-tog="${CSS.escape(key)}"]`);
+      if (tog){ tog.dataset.on = 'false'; tog.classList.remove('on'); }
+      const b = $('#badge-' + CSS.escape(key));
+      if (b){ b.textContent = 'off'; b.classList.add('empty'); }
+      document.querySelector(`.filter-group[data-key="${CSS.escape(key)}"]`).classList.remove('has-selection');
+    } else if (f.type === 'range'){
+      STATE.filterState[key].min = null; STATE.filterState[key].max = null;
+      document.querySelectorAll(`input[data-range-min="${CSS.escape(key)}"], input[data-range-max="${CSS.escape(key)}"]`).forEach(i => i.value = '');
+      updateRangeBadge(key);
+    }
+  }
+  debounceFilter();
+}
+
+function resetAll(){
+  // Clear bucket filter
+  STATE.filterState.__bucket.selected.clear();
+  STATE.uploadedBucketVals = []; STATE.uploadedUnmatched = [];
+  const u = $('#csvUploadResult'); if (u) u.classList.remove('show');
+  // Re-init config filters
+  for (const f of STATE.config.filters){
+    if (f.type === 'multiselect') STATE.filterState[f.col] = { selected: new Set() };
+    else if (f.type === 'exclusion') STATE.filterState[f.col] = { on: true };
+    else if (f.type === 'range') STATE.filterState[f.col] = { min: null, max: null };
+  }
+  // Rebuild sidebar
+  buildFilterSidebar();
+  applyFilters();
+}
+
+// =====================================================
+// APPLY FILTERS  (engine — uses STATE.config)
+// =====================================================
+function debounceFilter(){
+  clearTimeout(STATE.filterTimer);
+  STATE.filterTimer = setTimeout(applyFilters, 120);
+}
+
+function passesAllFilters(r, perRowRelax){
+  // bucket filter
+  const bsel = STATE.filterState.__bucket.selected;
+  if (bsel.size){
+    const bv = r[STATE.config.bucketCol] == null || String(r[STATE.config.bucketCol]).trim() === '' ? '(blank)' : String(r[STATE.config.bucketCol]);
+    if (!bsel.has(bv)) return false;
+  }
+  // user filters
+  for (const f of STATE.config.filters){
+    const st = STATE.filterState[f.col];
+    if (f.type === 'multiselect'){
+      if (st.selected.size === 0) continue;
+      const v = String(r[f.col] ?? '');
+      if (st.selected.has(v)) continue;
+      const rx = perRowRelax && perRowRelax[f.col];
+      if (rx && rx.has(v)) continue;
+      return false;
+    } else if (f.type === 'exclusion'){
+      if (!st.on) continue;
+      const v = r[f.col];
+      if (v == null || String(v).trim() === '') continue; // blank passes
+      // If relaxed for this row, treat as if exclusion is off
+      const rx = perRowRelax && perRowRelax[f.col];
+      if (rx && rx.size) continue;
+      return false;
+    } else if (f.type === 'range'){
+      if (st.min === null && st.max === null) continue;
+      const n = parseFloat(r[f.col]);
+      if (isNaN(n)) return false;
+      if (st.min !== null && n < st.min) return false;
+      if (st.max !== null && n > st.max) return false;
+    }
+  }
+  return true;
+}
+
+function applyFilters(){
+  const out = [];
+  for (let i=0;i<STATE.rows.length;i++){
+    const r = STATE.rows[i];
+    if (passesAllFilters(r, null)) out.push(r);
+  }
+  STATE.filtered = out;
+  renderPreview();
+}
+
+// =====================================================
+// PREVIEW (step 2)
+// =====================================================
+function renderPreview(){
+  if (!STATE.rows.length) return;
+  const {bucketCol, labelCol, itemCol} = STATE.config;
+
+  // Update dynamic eyebrow and column headers
+  $('#countEyebrow').textContent = `Matching ${niceLabel(itemCol).toLowerCase() || 'rows'}`;
+  $('#previewThBucket').textContent = niceLabel(bucketCol);
+  if (labelCol){ $('#previewThLabel').style.display=''; $('#previewThLabel').textContent = niceLabel(labelCol); }
+  else { $('#previewThLabel').style.display='none'; }
+  $('#previewSectionTitle').textContent = `${niceLabel(bucketCol)}s in scope`;
+
+  // Matches per bucket
+  const matchesPerBucket = new Map();
+  for (const r of STATE.filtered){
+    const b = r[bucketCol] == null || String(r[bucketCol]).trim() === '' ? '(blank)' : String(r[bucketCol]);
+    matchesPerBucket.set(b, (matchesPerBucket.get(b) || 0) + 1);
+  }
+
+  let buckets, isLocked = false;
+  if (STATE.uploadedBucketVals.length){
+    buckets = [...STATE.uploadedBucketVals]; isLocked = true;
+  } else if (STATE.filterState.__bucket.selected.size){
+    buckets = [...STATE.filterState.__bucket.selected]; isLocked = true;
+  } else {
+    const showEmpty = $('#previewShowEmpty')?.checked;
+    buckets = showEmpty ? [...STATE.bucketsList] : [...matchesPerBucket.keys()];
+  }
+
+  let rows = buckets.map(b => ({
+    bucket: b,
+    label: STATE.bucketLabels[b] || '',
+    available: matchesPerBucket.get(b) || 0,
+    in_base: (STATE.byBucketIndex.get(b) || []).length,
+  }));
+
+  const q = (($('#previewSearch')?.value) || '').toLowerCase().trim();
+  if (q) rows = rows.filter(r => `${r.bucket} ${r.label}`.toLowerCase().includes(q));
+  rows.sort((a,b)=> b.available - a.available || b.in_base - a.in_base || String(a.bucket).localeCompare(String(b.bucket)));
+
+  const fullCount = rows.length;
+  const limit = isLocked ? Infinity : 200;
+  const shown = rows.slice(0, limit);
+
+  const tb = $('#previewBody'); tb.innerHTML = '';
+  for (const r of shown){
+    const tr = document.createElement('tr');
+    if (r.available === 0) tr.classList.add('preview-row-empty');
+    const pct = r.in_base > 0 ? Math.min(100, (r.available / r.in_base) * 100) : 0;
+    const bar = r.in_base > 0 ? `<div class="match-bar"><div class="match-bar-fill" style="width:${pct}%"></div></div>` : '';
+    const labelCell = labelCol ? `<td style="font-family:var(--sans);color:var(--ink-2);max-width:320px;white-space:normal;line-height:1.35">${escapeHtml(r.label)}</td>` : '';
+    tr.innerHTML = `
+      <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink)">${escapeHtml(r.bucket)}</td>
+      ${labelCell}
+      <td class="num"><strong>${fmt(r.available)}</strong>${bar}</td>
+      <td class="num">${fmt(r.in_base)}</td>`;
+    tb.appendChild(tr);
+  }
+  if (!shown.length){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td colspan="${labelCol?4:3}" style="text-align:center;color:var(--ink-3);font-style:italic;padding:24px">No buckets to show. ${q ? 'Try a different search.' : 'Try loosening your filters.'}</td>`;
+    tb.appendChild(tr);
+  }
+  if (fullCount > limit){
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td colspan="${labelCol?4:3}" style="text-align:center;color:var(--ink-3);font-style:italic;padding:14px;background:var(--surface-2)">Showing top ${fmt(limit)} of ${fmt(fullCount)} buckets — search above for specific ones</td>`;
+    tb.appendChild(tr);
+  }
+
+  const totalMatches = STATE.filtered.length;
+  $('#countMatch').textContent = fmt(totalMatches);
+  const withMatches = rows.filter(r=>r.available>0).length;
+  $('#previewMeta').textContent = `${fmt(withMatches)} of ${fmt(fullCount)} bucket${fullCount===1?'':'s'} have matches · ${fmt(totalMatches)} items total`;
+  $('#goToStep3').disabled = totalMatches === 0;
+}
+
+// =====================================================
+// STEP transitions
+// =====================================================
+$('#goToStep2').addEventListener('click', ()=>{
+  // Validate config
+  if (!STATE.config.bucketCol || !STATE.config.itemCol){
+    showToast('Pick both an Allocate-to and What-to-allocate column');
+    return;
+  }
+  if (STATE.config.bucketCol === STATE.config.itemCol){
+    showToast('Allocate-to and What-to-allocate must be different columns');
+    return;
+  }
+  commitConfigAndIndex();
+  buildFilterSidebar();
+  setStep(2);
+  applyFilters();
+});
+$('#goToStep3').addEventListener('click', ()=>{
+  setStep(3);
+  initializeAllocation();
+});
+$('#backToStep1').addEventListener('click', ()=> setStep(1));
+$('#backToStep2').addEventListener('click', ()=> setStep(2));
+$('#startOver').addEventListener('click', ()=>{
+  STATE.rows = []; STATE.filtered = []; STATE.allocBuckets = []; STATE.allocN.clear();
+  STATE.allocRelax.clear(); STATE.relaxExpanded.clear(); STATE.relaxShowAll.clear();
+  STATE.uploadedBucketVals = []; STATE.uploadedUnmatched = [];
+  $('#uploadMeta').style.display = 'none';
+  $('#continueWrap').style.display = 'none';
+  $('#configCard').style.display = 'none';
+  $('#parseStatus').className = 'parse-status';
+  setStep(1);
+});
+
+// =====================================================
+// STEP 3 — ALLOCATION
+// =====================================================
+function initializeAllocation(){
+  const bsel = STATE.filterState.__bucket.selected;
+  let buckets = [];
+  if (STATE.uploadedBucketVals.length){
+    buckets = STATE.uploadedBucketVals.map(b => ({site_id: b, partner_name: STATE.bucketLabels[b] || ''}));
+  } else if (bsel.size){
+    buckets = [...bsel].sort().map(b => ({site_id: b, partner_name: STATE.bucketLabels[b] || ''}));
+  } else {
+    const seen = new Set();
+    for (const r of STATE.filtered){
+      const b = r[STATE.config.bucketCol] == null || String(r[STATE.config.bucketCol]).trim() === '' ? '(blank)' : String(r[STATE.config.bucketCol]);
+      seen.add(b);
+    }
+    buckets = [...seen].sort().map(b => ({site_id: b, partner_name: STATE.bucketLabels[b] || ''}));
+  }
+  STATE.allocBuckets = buckets;
+  STATE.allocN.clear(); STATE.allocRelax.clear();
+  STATE.relaxExpanded.clear(); STATE.relaxShowAll.clear();
+  // Update column header in alloc table
+  $('#allocThBucket').textContent = niceLabel(STATE.config.bucketCol);
+  $('#allocThLabel').textContent = STATE.config.labelCol ? niceLabel(STATE.config.labelCol) : 'Label';
+  computeAllocation();
+  renderAllocation();
+}
+
+function shuffle(arr){
+  for (let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+
+function poolForBucket(bv){
+  const all = STATE.byBucketIndex.get(bv) || [];
+  const relax = STATE.allocRelax.get(bv);
+  const hasRelax = relax && Object.values(relax).some(s => s && s.size);
+  if (!hasRelax){
+    return STATE.filtered.filter(r => {
+      const b = r[STATE.config.bucketCol] == null || String(r[STATE.config.bucketCol]).trim() === '' ? '(blank)' : String(r[STATE.config.bucketCol]);
+      return b === bv;
+    });
+  }
+  return all.filter(r => passesAllFilters(r, relax));
+}
+
+function computeAllocation(){
+  const result = [];
+  for (const b of STATE.allocBuckets){
+    let pool = poolForBucket(b.site_id);
+    if (STATE.allocSort === 'random'){
+      pool = pool.slice(); shuffle(pool);
+    }
+    const N = STATE.allocN.has(b.site_id) ? STATE.allocN.get(b.site_id) : STATE.blanketN;
+    const allocated = pool.slice(0, N);
+    const relax = STATE.allocRelax.get(b.site_id);
+    const relaxCount = relax ? Object.values(relax).reduce((s,set)=>s+(set?set.size:0), 0) : 0;
+    result.push({
+      site_id: b.site_id,
+      partner_name: b.partner_name,
+      available: pool.length,
+      requested: N,
+      allocated_count: allocated.length,
+      shortfall: Math.max(0, N - pool.length),
+      customers: allocated,
+      relax_count: relaxCount,
+      base_total: (STATE.byBucketIndex.get(b.site_id) || []).length,
+    });
+  }
+  STATE.allocResult = result;
+}
+
+// Generic relaxation suggestions — derived from STATE.config.filters
+function computeRelaxSuggestions(bucketVal){
+  const all = STATE.byBucketIndex.get(bucketVal) || [];
+  const relax = STATE.allocRelax.get(bucketVal) || {};
+  const missing = all.filter(r => !passesAllFilters(r, relax));
+  if (!missing.length) return [];
+
+  const out = [];
+  for (const f of STATE.config.filters){
+    if (f.type === 'multiselect'){
+      const sel = STATE.filterState[f.col].selected;
+      if (!sel.size) continue;
+      const existing = relax[f.col] || new Set();
+      const cands = new Set();
+      for (const r of missing){
+        const v = String(r[f.col] ?? '');
+        if (!sel.has(v) && !existing.has(v)) cands.add(v);
+      }
+      for (const val of cands){
+        const testRelax = {...relax};
+        testRelax[f.col] = new Set([...existing, val]);
+        let gain = 0;
+        for (const r of missing) if (passesAllFilters(r, testRelax)) gain++;
+        if (gain > 0) out.push({col: f.col, type: f.type, value: val, label: f.label, impact: gain});
+      }
+    } else if (f.type === 'exclusion'){
+      const st = STATE.filterState[f.col];
+      if (!st.on) continue;
+      if (relax[f.col] && relax[f.col].size) continue;
+      // Test: what if exclusion is relaxed for this bucket?
+      const testRelax = {...relax};
+      testRelax[f.col] = new Set(['__OFF__']);
+      let gain = 0;
+      for (const r of missing) if (passesAllFilters(r, testRelax)) gain++;
+      if (gain > 0) out.push({col: f.col, type: f.type, value: '__OFF__', label: f.label, impact: gain});
+    }
+    // (range relaxation skipped — too many degrees of freedom)
+  }
+  out.sort((a,b)=> b.impact - a.impact || String(a.col).localeCompare(b.col));
+  return out;
+}
+
+function relaxOptionLabel(s){
+  const colNice = s.label || niceLabel(s.col);
+  if (s.type === 'exclusion'){
+    return `<strong>${escapeHtml(colNice)}:</strong> turn off exclusion`;
+  }
+  const displayVal = s.value === '' ? '(blank)' : s.value;
+  return `<strong>${escapeHtml(colNice)}:</strong> include <em>${escapeHtml(displayVal)}</em>`;
+}
+
+function renderAllocation(){
+  const r = STATE.allocResult;
+  const totalReq = r.reduce((s,x)=>s+x.requested, 0);
+  const totalAlloc = r.reduce((s,x)=>s+x.allocated_count, 0);
+  const shortBuckets = r.filter(x=>x.shortfall>0).length;
+  const shortAmount = r.reduce((s,x)=>s+x.shortfall, 0);
+  const emptyBuckets = r.filter(x=>x.available===0).length;
+
+  $('#sumPartners').textContent = fmt(r.length);
+  $('#sumRequested').textContent = fmt(totalReq);
+  $('#sumAllocated').textContent = fmt(totalAlloc);
+  $('#sumShort').textContent = shortBuckets ? `${fmt(shortBuckets)} · ${fmt(shortAmount)}` : '0';
+  const shortStat = $('#sumShort').parentElement;
+  shortStat.classList.toggle('short', shortBuckets>0);
+  shortStat.classList.toggle('full', shortBuckets===0);
+  $('#sumAllocated').parentElement.classList.toggle('full', shortBuckets===0);
+  $('#sumAllocated').parentElement.classList.toggle('short', shortBuckets>0);
+
+  const banner = $('#shortBanner');
+  if (shortBuckets > 0){
+    const emptyNote = emptyBuckets ? `, of which <strong>${fmt(emptyBuckets)}</strong> have <strong>zero</strong> matching items under current filters` : '';
+    $('#shortMsg').innerHTML = `<strong>${fmt(shortBuckets)} of ${fmt(r.length)} buckets</strong> can't fulfil ${fmt(STATE.blanketN)} items${emptyNote}. Total shortfall: <strong>${fmt(shortAmount)}</strong> items.`;
+    banner.classList.add('show');
+  } else banner.classList.remove('show');
+
+  $('#finalCount').textContent = fmt(totalAlloc);
+  $('#finalSub').textContent = `${fmt(r.length)} buckets · ${$('#allocSort').selectedOptions[0]?.text.toLowerCase() || ''}`;
+  renderAllocationTable();
+  $('#blanketEcho').textContent = fmt(STATE.blanketN);
+}
+
+function renderAllocationTable(){
+  const q = ($('#allocSearch').value || '').toLowerCase().trim();
+  const onlyShort = $('#onlyShortToggle').checked;
+  const labelCol = STATE.config.labelCol;
+  const tb = $('#allocBody'); tb.innerHTML = '';
+  let visible = 0;
+  STATE.allocResult.forEach((row, idx)=>{
+    if (onlyShort && row.shortfall === 0) return;
+    if (q){
+      const hay = `${row.site_id} ${row.partner_name}`.toLowerCase();
+      if (!hay.includes(q)) return;
+    }
+    visible++;
+    const tr = document.createElement('tr');
+    tr.className = 'alloc-row' + (row.shortfall>0 ? ' short' : '') + (row.available===0 ? ' empty' : '') + (row.relax_count>0 ? ' relaxed' : '');
+    const isEmpty = row.available === 0;
+    const isShort = row.shortfall > 0;
+    const expanded = STATE.relaxExpanded.has(row.site_id);
+    const status = isEmpty ? `<span class="status-pill empty">⚠ Empty</span>`
+                 : isShort ? `<span class="status-pill short">⚠ Short −${fmt(row.shortfall)}</span>`
+                 : `<span class="status-pill ok">✓ Full</span>`;
+    const relaxChip = row.relax_count>0 ? `<span class="relax-applied-chip">● ${row.relax_count} relaxed</span>` : '';
+    const statusCell = `<div class="status-stack">${status}${relaxChip}</div>`;
+    const showRelaxBtn = isShort || isEmpty;
+    const buttons = [];
+    if (isShort && !isEmpty) buttons.push(`<button class="row-action-btn" data-act="cap" data-sid="${escapeHtml(row.site_id)}" title="Cap requested to ${fmt(row.available)}">Cap to ${fmt(row.available)}</button>`);
+    if (!isShort && !isEmpty && row.relax_count===0) buttons.push(`<button class="row-action-btn" data-act="reset" data-sid="${escapeHtml(row.site_id)}" title="Reset to blanket N">↺ Reset</button>`);
+    if (showRelaxBtn) buttons.push(`<button class="relax-btn ${expanded?'active':''}" data-act="toggle-relax" data-sid="${escapeHtml(row.site_id)}">${expanded?'▴ Hide':'+ Relax'}</button>`);
+    else if (row.relax_count>0) buttons.push(`<button class="relax-btn ${expanded?'active':''}" data-act="toggle-relax" data-sid="${escapeHtml(row.site_id)}">${expanded?'▴ Hide':'▾ View'}</button>`);
+    const actionCell = `<div class="action-stack">${buttons.join('')}</div>`;
+    const labelCell = labelCol ? `<td class="partner">${escapeHtml(row.partner_name || '—')}</td>` : `<td class="partner" style="display:none"></td>`;
+    tr.innerHTML = `
+      <td class="num" style="color:var(--ink-3)">${idx+1}</td>
+      <td style="font-family:var(--mono);font-size:11.5px;color:var(--ink)">${escapeHtml(row.site_id)}</td>
+      ${labelCell}
+      <td class="num">${fmt(row.available)}</td>
+      <td class="num"><input type="number" class="n-input" min="0" value="${row.requested}" data-sid="${escapeHtml(row.site_id)}" /></td>
+      <td class="num"><strong>${fmt(row.allocated_count)}</strong></td>
+      <td>${statusCell}</td>
+      <td>${actionCell}</td>`;
+    tb.appendChild(tr);
+    if (expanded){
+      const exp = document.createElement('tr');
+      exp.className = 'relax-row-expand';
+      exp.innerHTML = `<td colspan="8">${renderRelaxPanelHtml(row)}</td>`;
+      tb.appendChild(exp);
+    }
+  });
+  $('#allocMeta').textContent = `${fmt(visible)} of ${fmt(STATE.allocResult.length)} buckets shown`;
+  // Hide label header column if there's no label config
+  $('#allocThLabel').style.display = labelCol ? '' : 'none';
+
+  tb.querySelectorAll('input.n-input').forEach(inp=>{
+    inp.addEventListener('change', ()=>{
+      const sid = inp.dataset.sid;
+      const v = parseInt(inp.value, 10);
+      if (isNaN(v) || v < 0){ inp.value = STATE.allocN.get(sid) ?? STATE.blanketN; return; }
+      STATE.allocN.set(sid, v);
+      computeAllocation(); renderAllocation();
+    });
+  });
+  tb.querySelectorAll('.row-action-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const sid = btn.dataset.sid;
+      if (btn.dataset.act === 'cap'){
+        const row = STATE.allocResult.find(r=>r.site_id===sid);
+        if (row) STATE.allocN.set(sid, row.available);
+      } else if (btn.dataset.act === 'reset'){
+        STATE.allocN.delete(sid);
+      } else if (btn.dataset.act === 'hide-relax'){
+        STATE.relaxExpanded.delete(sid);
+      }
+      computeAllocation(); renderAllocation();
+    });
+  });
+  tb.querySelectorAll('.relax-btn').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const sid = btn.dataset.sid;
+      if (STATE.relaxExpanded.has(sid)) STATE.relaxExpanded.delete(sid);
+      else STATE.relaxExpanded.add(sid);
+      renderAllocation();
+    });
+  });
+  tb.querySelectorAll('input[data-relax-col]').forEach(cb=>{
+    cb.addEventListener('change', ()=>{
+      const sid = cb.dataset.sid;
+      const col = cb.dataset.relaxCol;
+      const val = cb.dataset.relaxVal;
+      let map = STATE.allocRelax.get(sid);
+      if (!map){ map = {}; STATE.allocRelax.set(sid, map); }
+      if (!map[col]) map[col] = new Set();
+      if (cb.checked) map[col].add(val);
+      else map[col].delete(val);
+      computeAllocation(); renderAllocation();
+    });
+  });
+  tb.querySelectorAll('[data-act="show-all-relax"]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{ STATE.relaxShowAll.add(btn.dataset.sid); renderAllocation(); });
+  });
+  tb.querySelectorAll('[data-act="clear-relax"]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      STATE.allocRelax.delete(btn.dataset.sid);
+      STATE.relaxShowAll.delete(btn.dataset.sid);
+      computeAllocation(); renderAllocation();
+    });
+  });
+}
+
+function renderRelaxPanelHtml(row){
+  const sid = row.site_id;
+  const relax = STATE.allocRelax.get(sid) || {};
+  const suggestions = computeRelaxSuggestions(sid);
+  const showAll = STATE.relaxShowAll.has(sid);
+  const initialLimit = 6;
+  const visible = showAll ? suggestions : suggestions.slice(0, initialLimit);
+  const stillNeeded = Math.max(0, row.requested - row.available);
+  const metaParts = [
+    `${fmt(row.base_total)} items in bucket (base)`,
+    `${fmt(row.available)} match current filters${row.relax_count?` (incl. ${row.relax_count} relaxation${row.relax_count===1?'':'s'})`:''}`,
+  ];
+  if (stillNeeded > 0) metaParts.push(`<strong>${fmt(stillNeeded)} more needed</strong>`);
+  else if (row.relax_count > 0) metaParts.push(`<strong style="color:var(--accent-2)">target met</strong>`);
+
+  let body;
+  const anyFilterActive = STATE.config.filters.some(f => {
+    const st = STATE.filterState[f.col];
+    if (f.type === 'multiselect') return st.selected.size > 0;
+    if (f.type === 'exclusion') return st.on;
+    return false;
+  });
+  if (!anyFilterActive){
+    body = `<div class="relax-empty">No multi-select or exclusion filters are active — nothing to relax. Add or enable filters in Step 2.</div>`;
+  } else if (!suggestions.length){
+    if (row.base_total === 0) body = `<div class="relax-empty">This bucket has no rows in the base — relaxation can't help.</div>`;
+    else body = `<div class="relax-empty">No single-value relaxation gains rows here. Remaining filtered-out rows may fail on a numeric range filter, which isn't auto-relaxable.</div>`;
+  } else {
+    const opts = visible.map(s=>{
+      const isCheckedRelax = (s.type==='exclusion') ? (relax[s.col] && relax[s.col].size) : (relax[s.col] && relax[s.col].has(s.value));
+      return `<label class="relax-option ${isCheckedRelax?'checked':''}">
+        <input type="checkbox" data-sid="${escapeHtml(sid)}" data-relax-col="${escapeHtml(s.col)}" data-relax-val="${escapeHtml(s.value)}" ${isCheckedRelax?'checked':''} />
+        <span class="relax-label">${relaxOptionLabel(s)}</span>
+        <span class="relax-impact">+${fmt(s.impact)}</span>
+      </label>`;
+    }).join('');
+    const more = (!showAll && suggestions.length > initialLimit)
+      ? `<button class="relax-show-more" data-act="show-all-relax" data-sid="${escapeHtml(sid)}">Show all ${fmt(suggestions.length)} options</button>`
+      : '';
+    body = `<div class="relax-list">${opts}</div>${more}`;
+  }
+  const summary = `<div class="relax-summary">
+    <div>Available: <span class="bigger">${fmt(row.available)}</span> · Allocated: <strong>${fmt(row.allocated_count)}</strong> of <strong>${fmt(row.requested)}</strong>${row.shortfall>0?` · <strong style="color:var(--warning)">short −${fmt(row.shortfall)}</strong>`:''}</div>
+    <div>Impact is marginal — ticking one updates the others.</div>
+  </div>`;
+  return `<div class="relax-panel">
+    <div class="relax-title-row">
+      <div>
+        <div class="relax-title">Relax filters for <span style="font-family:var(--mono);font-size:13px">${escapeHtml(sid)}</span>${row.partner_name?` — ${escapeHtml(row.partner_name)}`:''}</div>
+        <div class="relax-meta">${metaParts.join(' · ')}</div>
+      </div>
+      <div class="relax-actions">
+        ${row.relax_count>0 ? `<button class="row-action-btn" data-act="clear-relax" data-sid="${escapeHtml(sid)}">Clear relaxations</button>` : ''}
+        <button class="row-action-btn" data-act="hide-relax" data-sid="${escapeHtml(sid)}">▴ Hide options</button>
+      </div>
+    </div>
+    ${body}
+    ${summary}
+  </div>`;
+}
+
+// Allocation controls
+$('#blanketN').addEventListener('input', e => {
+  const v = parseInt(e.target.value, 10);
+  if (!isNaN(v) && v >= 0){
+    STATE.blanketN = v;
+    $('#blanketEcho').textContent = fmt(v);
+    computeAllocation(); renderAllocation();
+  }
+});
+$('#applyBlanket').addEventListener('click', ()=>{
+  STATE.allocN.clear();
+  computeAllocation(); renderAllocation();
+  showToast(`Blanket N = ${fmt(STATE.blanketN)} applied to all`);
+});
+$('#allocSort').addEventListener('change', e => {
+  STATE.allocSort = e.target.value;
+  computeAllocation(); renderAllocation();
+});
+$('#allocSearch').addEventListener('input', ()=>renderAllocationTable());
+$('#onlyShortToggle').addEventListener('change', ()=>renderAllocationTable());
+$('#autoCapAll').addEventListener('click', ()=>{
+  for (const row of STATE.allocResult){
+    if (row.shortfall > 0) STATE.allocN.set(row.site_id, row.available);
+  }
+  computeAllocation(); renderAllocation();
+  showToast('All shortfalls capped to available');
+});
+$('#suggestN').addEventListener('click', ()=>{
+  const nonEmpty = STATE.allocResult.filter(r=>r.available>0);
+  if (!nonEmpty.length){ showToast('No buckets with available items'); return; }
+  const minAvail = nonEmpty.reduce((m,r)=>Math.min(m, r.available), Infinity);
+  STATE.blanketN = minAvail;
+  STATE.allocN.clear();
+  $('#blanketN').value = minAvail;
+  $('#blanketEcho').textContent = fmt(minAvail);
+  computeAllocation(); renderAllocation();
+  const empty = STATE.allocResult.length - nonEmpty.length;
+  showToast(`Blanket N dropped to ${fmt(minAvail)}${empty?` (${empty} empty buckets unmet)`:''}`);
+});
+
+// =====================================================
+// OUTPUT
+// =====================================================
+$('#dlCsv').addEventListener('click', ()=>{
+  const allRows = STATE.allocResult.flatMap(r => r.customers);
+  if (!allRows.length){ showToast('Nothing to download'); return; }
+  const csv = Papa.unparse(allRows, { columns: STATE.headers });
+  download(csv, 'text/csv;charset=utf-8;', stampFilename('allocator_output', 'csv'));
+  showToast('CSV downloaded');
+});
+$('#dlBreakdown').addEventListener('click', ()=>{
+  if (!STATE.allocResult.length){ showToast('Nothing to download'); return; }
+  const bucketCol = STATE.config.bucketCol;
+  const labelCol = STATE.config.labelCol;
+  const rows = STATE.allocResult.map((r,i) => {
+    const relax = STATE.allocRelax.get(r.site_id);
+    const relaxStr = relax ? Object.entries(relax)
+      .filter(([,s])=>s && s.size)
+      .map(([col,s])=> col + '=[' + [...s].map(v=>v==='__OFF__'?'(exclusion off)':(v===''?'(blank)':v)).join('|') + ']')
+      .join('; ') : '';
+    const row = { '#': i+1, [bucketCol]: r.site_id };
+    if (labelCol) row[labelCol] = r.partner_name;
+    row['Items_in_bucket_base'] = r.base_total;
+    row['Available_after_filters'] = r.available;
+    row['Requested'] = r.requested;
+    row['Allocated'] = r.allocated_count;
+    row['Shortfall'] = r.shortfall;
+    row['Status'] = r.available===0 ? 'EMPTY' : r.shortfall>0 ? 'SHORT' : 'FULL';
+    row['Relaxations_applied'] = relaxStr;
+    return row;
+  });
+  const csv = Papa.unparse(rows);
+  download(csv, 'text/csv;charset=utf-8;', stampFilename('allocator_summary', 'csv'));
+  showToast('Summary downloaded');
+});
+$('#dlIds').addEventListener('click', ()=>{
+  const itemCol = STATE.config.itemCol;
+  const ids = STATE.allocResult.flatMap(r => r.customers.map(c => c[itemCol] || ''));
+  if (!ids.length){ showToast('Nothing to download'); return; }
+  download(ids.join('\n'), 'text/plain;charset=utf-8;', stampFilename('allocator_ids', 'txt'));
+  showToast('IDs downloaded');
+});
+$('#copyIds').addEventListener('click', async ()=>{
+  const itemCol = STATE.config.itemCol;
+  const ids = STATE.allocResult.flatMap(r => r.customers.map(c => c[itemCol] || ''));
+  if (!ids.length){ showToast('Nothing to copy'); return; }
+  const text = ids.join('\n');
+  try { await navigator.clipboard.writeText(text); }
+  catch(e){
+    const ta=document.createElement('textarea'); ta.value=text;
+    document.body.appendChild(ta); ta.select();
+    document.execCommand('copy'); document.body.removeChild(ta);
+  }
+  showToast(`${fmt(ids.length)} IDs copied`);
+});
+
+function download(content, mime, name){
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name; document.body.appendChild(a); a.click();
+  setTimeout(()=>{ document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+}
+function stampFilename(base, ext){
+  const d = new Date();
+  const s = `${d.getFullYear()}${String(d.getMonth()+1).padStart(2,'0')}${String(d.getDate()).padStart(2,'0')}_${String(d.getHours()).padStart(2,'0')}${String(d.getMinutes()).padStart(2,'0')}`;
+  return `${base}_${s}.${ext}`;
+}
+</script>
+</body>
+</html>
