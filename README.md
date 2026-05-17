@@ -109,13 +109,6 @@ Then export:
 
 Filter relaxation is supported for multi-select and exclusion. Range filters are not auto-relaxed (too many degrees of freedom; adjust the bounds globally instead).
 
-## Privacy & data handling
-
-- **The CSV never leaves your browser tab.** Parsing happens in-page via PapaParse
-- **No analytics, no telemetry, no error reporting.** Open DevTools and watch the Network panel. You'll see exactly one request, for the PapaParse library, which loads once and is cached
-- **No localStorage or cookies** are written by the tool
-- **The HTML is auditable.** It's one file (~110 KB), and 95% of it is the JavaScript you can read for yourself
-
 ## Tech stack
 
 - **One HTML file.** That's it
@@ -140,6 +133,13 @@ Requires ES2020+ features (optional chaining, nullish coalescing). Should work i
 - CSVs up to **~200 MB** parse comfortably in browsers with at least 4 GB of RAM
 - Beyond that, browser memory becomes a concern. The tool will warn if parsing fails
 - The number of unique bucket values is more constraining than the row count: keep buckets under ~10,000 for snappy UI; allocations themselves handle 100K+ rows fine
+
+## Privacy
+
+- **The CSV never leaves your browser tab.** Parsing happens in-page via PapaParse
+- **No analytics, no telemetry, no error reporting.** Open DevTools and watch the Network panel. You'll see exactly one request, for the PapaParse library, which loads once and is cached
+- **No localStorage or cookies** are written by the tool
+- **The HTML is auditable.** It's one file (~110 KB), and 95% of it is the JavaScript you can read for yourself
 
 ## Contributing
 
