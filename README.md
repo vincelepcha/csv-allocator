@@ -1,6 +1,6 @@
 # CSV Allocator
 
-A single-page browser tool for filtered allocation: distribute rows from any CSV across configurable buckets, with per-bucket caps and intelligent fallbacks when supply runs short.
+A single-page browser tool for filtered allocation. Distribute rows from any CSV across configurable buckets, set per-bucket caps, and relax filters per-bucket when supply runs short.
 
 **No install. No server. No data ever leaves your browser.**
 
