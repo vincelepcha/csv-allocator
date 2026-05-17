@@ -141,20 +141,6 @@ Requires ES2020+ features (optional chaining, nullish coalescing). Should work i
 - **No localStorage or cookies** are written by the tool
 - **The HTML is auditable.** It's one file (~110 KB), and 95% of it is the JavaScript you can read for yourself
 
-## Contributing
-
-PRs and issues welcome. The codebase is intentionally simple:
-
-- HTML, CSS, and JavaScript all in one file
-- No build step to wrestle with
-- Single source of truth, easy to grep
-
-For bug reports, please include:
-
-- Browser and version
-- A snippet of the CSV that triggered the issue (or schema description if it's sensitive)
-- What you expected vs. what happened
-
 ## Acknowledgments
 
 Built originally for an internal allocation problem at scale, then generalized when it became clear the same shape of problem comes up everywhere. Inspired in spirit by a single-file utility like [csvkit](https://csvkit.readthedocs.io/).
