@@ -35,19 +35,19 @@ If you have a CSV and a "give me N rows per bucket, but only the ones matching t
 - **Per-bucket filter relaxation**: for any short bucket, see ranked suggestions like _"include Priority P5 to gain 12 more matches"_; tick them per-bucket without affecting others
 - **Bucket-list upload**: drop a second CSV to restrict allocation to a specific subset of buckets
 - **Multiple exports**: full allocated CSV (preserves all original columns), allocation summary, plain ID list, or clipboard copy
-- **Reproducible**: sort by original CSV order, random, or any column you choose
+- **Your choice of order**: original CSV order, random, or any column low to high / high to low. Random order stays put while you adjust quotas and relaxations, and reshuffles only when you pick Random again
 - **Local, private**: everything runs in the browser via PapaParse; nothing is uploaded anywhere
 
 ## Quick start
 
-1. **Download** `index.html` (one file, ~110 KB)
+1. **Download** `index.html` (one file, ~130 KB)
 2. **Open it** in any modern browser (double-click, or drag into a tab)
 3. **Drop your CSV** onto the page
 4. **Review the auto-detected configuration**: change the bucket / item / label columns or filter setup if needed
 5. **Filter** in step 2
 6. **Set the per-bucket quota** in step 3 and export
 
-That's it. There's no installation, no build step, no dependencies to fetch (PapaParse is loaded once from a CDN).
+That's it. There's no installation, no build step and nothing to fetch: PapaParse is included in the file, so the tool also works offline.
 
 ## How it works
 
@@ -80,7 +80,7 @@ The live count updates as you filter, plus a sortable table of every bucket show
 
 ### Step 3: Allocate & export
 
-Set the per-bucket quota (the **N**). Each bucket gets up to N matching items. Order is your pick: original CSV order, random shuffle, or by any column ascending/descending.
+Set the per-bucket quota (the **N**). Each bucket gets up to N matching items. Order is your pick: original CSV order, random shuffle, or by any column low to high / high to low (numbers sort as numbers, text in natural order, blanks last).
 
 For any bucket that falls short, click **+ Relax** to see ranked filter relaxation suggestions.
 
@@ -112,9 +112,9 @@ Filter relaxation is supported for multi-select and exclusion. Range filters are
 ## Tech stack
 
 - **One HTML file.** That's it
-- [PapaParse](https://www.papaparse.com/) for streaming CSV parsing
+- [PapaParse](https://www.papaparse.com/) 5.4.1 for streaming CSV parsing, included in the file (MIT licence)
 - Vanilla JavaScript, no framework, no build step
-- Custom CSS (no Tailwind, no Bootstrap). The design uses Fraunces, Public Sans, and JetBrains Mono from Google Fonts
+- Custom CSS (no Tailwind, no Bootstrap). The design uses Fraunces, Public Sans, and JetBrains Mono from Google Fonts; offline, it falls back to your system fonts
 
 No `node_modules`, no webpack, no transpile. Open the file in a browser and it runs.
 
@@ -137,9 +137,9 @@ Requires ES2020+ features (optional chaining, nullish coalescing). Should work i
 ## Privacy
 
 - **The CSV never leaves your browser tab.** Parsing happens in-page via PapaParse
-- **No analytics, no telemetry, no error reporting.** Open DevTools and watch the Network panel. You'll see exactly one request, for the PapaParse library, which loads once and is cached
+- **No analytics, no telemetry, no error reporting.** Open DevTools and watch the Network panel. The only requests are for the fonts, from Google Fonts. If you'd rather Google not see the request, use the tool offline: it works the same with system fonts
 - **No localStorage or cookies** are written by the tool
-- **The HTML is auditable.** It's one file (~110 KB), and 95% of it is the JavaScript you can read for yourself
+- **The HTML is auditable.** It's one file (~130 KB): the tool's own code, plus the PapaParse library, unchanged from its 5.4.1 release
 
 ## Acknowledgments
 
