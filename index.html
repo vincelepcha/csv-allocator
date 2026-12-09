@@ -1611,33 +1611,49 @@ function initializeAllocation(){
   renderAllocation();
 }
 
-function shuffle(arr){
-  for (let i=arr.length-1;i>0;i--){
-    const j = Math.floor(Math.random()*(i+1));
-    [arr[i],arr[j]] = [arr[j],arr[i]];
-  }
-  return arr;
+// Random order: each row gets one random rank when "Random" is chosen, and keeps it
+// until "Random" is chosen again. Editing a quota or relaxing a filter then changes
+// only what it should, instead of reshuffling every bucket.
+let randomRank = new WeakMap();
+function rankOf(row){
+  let r = randomRank.get(row);
+  if (r === undefined){ r = Math.random(); randomRank.set(row, r); }
+  return r;
+}
+function reshuffle(){ randomRank = new WeakMap(); }
+
+function bucketOf(r){
+  const v = r[STATE.config.bucketCol];
+  return v == null || String(v).trim() === '' ? '(blank)' : String(v);
 }
 
-function poolForBucket(bv){
-  const all = STATE.byBucketIndex.get(bv) || [];
+// Group the filtered rows by bucket in one pass, instead of rescanning every row for every bucket
+function groupFilteredByBucket(){
+  const groups = new Map();
+  for (const r of STATE.filtered){
+    const b = bucketOf(r);
+    let list = groups.get(b);
+    if (!list){ list = []; groups.set(b, list); }
+    list.push(r);
+  }
+  return groups;
+}
+
+function poolForBucket(bv, filteredByBucket){
   const relax = STATE.allocRelax.get(bv);
   const hasRelax = relax && Object.values(relax).some(s => s && s.size);
-  if (!hasRelax){
-    return STATE.filtered.filter(r => {
-      const b = r[STATE.config.bucketCol] == null || String(r[STATE.config.bucketCol]).trim() === '' ? '(blank)' : String(r[STATE.config.bucketCol]);
-      return b === bv;
-    });
-  }
+  if (!hasRelax) return filteredByBucket.get(bv) || [];
+  const all = STATE.byBucketIndex.get(bv) || [];
   return all.filter(r => passesAllFilters(r, relax));
 }
 
 function computeAllocation(){
   const result = [];
+  const filteredByBucket = groupFilteredByBucket();
   for (const b of STATE.allocBuckets){
-    let pool = poolForBucket(b.site_id);
+    let pool = poolForBucket(b.site_id, filteredByBucket);
     if (STATE.allocSort === 'random'){
-      pool = pool.slice(); shuffle(pool);
+      pool = pool.slice().sort((x, y) => rankOf(x) - rankOf(y));
     }
     const N = STATE.allocN.has(b.site_id) ? STATE.allocN.get(b.site_id) : STATE.blanketN;
     const allocated = pool.slice(0, N);
@@ -1925,6 +1941,7 @@ $('#applyBlanket').addEventListener('click', ()=>{
 });
 $('#allocSort').addEventListener('change', e => {
   STATE.allocSort = e.target.value;
+  if (STATE.allocSort === 'random') reshuffle();
   computeAllocation(); renderAllocation();
 });
 $('#allocSearch').addEventListener('input', ()=>renderAllocationTable());
